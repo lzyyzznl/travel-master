@@ -85,10 +85,10 @@ node scripts/install.mjs --profile web
 
 ```
 [1] 工具脚本 → C:\Users\you\.dsh\preset-assets\travel-planner
-  新增 16，更新 0，未变 0
+  新增 17，更新 0，未变 0
   已从模板生成 .env：C:\Users\you\.dsh\preset-assets\travel-planner\.env
 [2] 技能
-  C:\Users\you\.dsh\skills：10 个技能，新增 10，更新 0，未变 0
+  C:\Users\you\.dsh\skills：11 个技能，新增 11，更新 0，未变 0
 [3] 12306 MCP → C:\Users\you\.dsh\tools\12306-mcp
   · 拉取上游源码 … · 打预售期补丁 … ✅ 编译完成
 [4] 注册 DSH bundle（profile：desktop）
@@ -126,7 +126,7 @@ agent 开工前会自己跑一次自检；缺 Key 它会直接告诉你。
 | 装到哪 | 内容 | 重跑时 |
 |---|---|---|
 | `~/.dsh/preset-assets/travel-planner/` | 工具脚本（`assets/`）、`.env`、地图瓦片缓存 | 只替换有变化的脚本；`.env` 和缓存永远不动 |
-| `~/.dsh/skills/<技能名>/` | 10 个技能（含 `tuniu-cli`；缺了会尝试从 `tuniu-cli` npm 包补） | 只替换有变化的技能 |
+| `~/.dsh/skills/<技能名>/` | 11 个技能（含 `tuniu-cli`；缺了会尝试从 `tuniu-cli` npm 包补） | 只替换有变化的技能 |
 | `~/.dsh/tools/12306-mcp/` | 12306 MCP：上游源码 + 预售期补丁，已编译 | 已装好就跳过 |
 | `~/.dsh/profiles/<profile>/package.json` | 依赖 `dsh-travel-master: link:<仓库路径>`，并登记进 `dsh.profile.bundles` | 已登记就跳过 |
 

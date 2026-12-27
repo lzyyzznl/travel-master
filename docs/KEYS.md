@@ -88,7 +88,17 @@ tuniu auth login --daemon
 
 需要 API Key 兜底时去 <https://open.tuniu.com> 申请。途牛有配额：每分钟 5 次、每天 50 次，agent 会自己控制节奏。
 
-## 6. 其他可选设置
+## 6. DeepSeek `DEEPSEEK_API_KEY`（可选，小红书视频转文字）
+
+**管什么**：小红书视频笔记**没有字幕轨**时，把视频抽音轨后交给 DeepSeek 语音识别（ASR）转成文字（`assets/xhs-video-text.py`）。有字幕轨的视频走免费的 `.srt`，不需要这个 Key。
+
+1. 打开 <https://platform.deepseek.com/api_keys>，创建 API Key。
+2. 填 `DEEPSEEK_API_KEY`。
+3. 还需要 ffmpeg：系统装了就不用管；没有就 `python3 -m pip install --user --break-system-packages imageio-ffmpeg`（Windows 去掉 `--user --break-system-packages`）。
+
+计费按音频时长：¥0.78/小时（限时 5 折 ¥0.39/小时），一条 2 分钟视频约 2 分钱。接口限制单次 120 秒 / 8 MiB，脚本会自动分段再拼接（时间戳按分段估算）。
+
+## 7. 其他可选设置
 
 ```ini
 # 访问境外资源（Wikimedia 配图、境外网页）需要代理时；国内站点会自动直连

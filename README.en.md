@@ -38,6 +38,7 @@ Tell it "3 days in Chengdu from Shanghai over the National Day holiday, 2 people
 | **Getting around** | "About 30 minutes by metro" | Real Amap routes: which lines, transfers, minutes, fare |
 | **Closures, reservations, last trains** | Often missed | Hard constraints first (closing days, ticket release, ID-capped entry, last cable car), then the itinerary |
 | **Where to stay** | A vague district | Chosen by where your days actually go; three tiers, always including whole rooms under ¥200 and under ¥400, with room photos |
+| **Reputation and "worth it?"** | A few high-like posts and star ratings | Comments first, author/commenter profiles checked, ads and template posts downweighted; independent sources counted and cross-checked against official, live pricing and Amap facts; marked "unverified" when evidence is thin |
 | **Deliverable** | A wall of chat text | One HTML file: images inlined, mobile-friendly, works offline |
 | **Quality check** | You find the bugs | A delivery gate: static checks, layout checks at desktop and phone widths, and a screenshot review |
 
@@ -108,7 +109,7 @@ node ~/.dsh/preset-assets/travel-planner/doctor.mjs
 
 ## The skills work on their own
 
-The planning method, transport, hotels, maps and roadbook rules are standalone skills in the standard `SKILL.md` format. Install them for other DSH agents, or for Claude Code and other agents that read skills:
+The planning method, transport, hotels, maps, roadbook and reputation-check rules are standalone skills in the standard `SKILL.md` format. Install them for other DSH agents, or for Claude Code and other agents that read skills:
 
 ```bash
 node scripts/install.mjs --skills-only                                # all DSH agents (~/.dsh/skills)
@@ -119,6 +120,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 | Skill | Covers |
 |---|---|
 | `travel-planning` | **Orchestrator**: principles, intake, itinerary skeleton, day planning, self-review; tells the agent which module to load at each step |
+| `travel-research` | **Reputation checks**: Xiaohongshu author/commenter profiles and comments, ad and promo downweighting, independent-source counting, official/Fliggy/Tuniu/Amap fact cross-checks, evidence ledger and confidence labels |
 | `travel-constraints` | Hard constraints: closing days, reservations, capped entry, timed tickets, last departures, weather windows, altitude |
 | `travel-transport` | Plane vs. train by door-to-door time; every in-city leg |
 | `travel-hotels` | Location, three price tiers, room photos |
@@ -130,7 +132,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 
 - **No booking or payment**, no submitting ID details, no confirming prices on your behalf.
 - **No made-up data**: times, prices and opening hours come from live queries and cite their source.
-- **No scraping Xiaohongshu**: paste the note text or a screenshot instead.
+- **No scraping Xiaohongshu**: it only reads public notes and comments through the Xiaohongshu MCP (read-only; no page scraping or cookie access). You can also paste note text or a screenshot.
 - **Keys live only in `.env`**. The one exception is the Google Maps key, which is embedded in the roadbook HTML because the browser needs it; restrict it as described in [docs/KEYS.md](docs/KEYS.md).
 
 ## Compatibility

@@ -93,6 +93,16 @@ const KEYS = [
     url: 'https://open.tuniu.com',
     steps: ['一般走 OAuth：tuniu auth login --daemon'],
   },
+  {
+    names: ['DEEPSEEK_API_KEY'],
+    level: 'optional',
+    title: 'DeepSeek Key（小红书视频转文字）',
+    purpose: '小红书视频没有字幕轨时，抽音轨 → 语音识别（xhs-video-text.py）',
+    without: '有字幕的视频照常走 .srt；没字幕的视频拿不到文字稿',
+    url: 'https://platform.deepseek.com/api_keys',
+    steps: ['登录 DeepSeek 开放平台 → API keys → 创建 API key', '填 DEEPSEEK_API_KEY（按音频时长计费，约 ¥0.78/小时）'],
+    format: (v) => /^sk-[A-Za-z0-9]{20,}$/.test(v) || 'DeepSeek Key 一般以 sk- 开头',
+  },
 ]
 
 const PLACEHOLDER_RE = /^(PLACEHOLDER|YOUR[_-]|CHANGE[_-]?ME|XXX+|TODO|REPLACE)/i
@@ -212,6 +222,23 @@ report.tools.push({
   status: chrome ? 'ok' : 'missing',
   detail: chrome || '常见位置都没找到',
   fix: '装 Chrome / Edge；装在别处就在 .env 里写 CHROME_PATH=浏览器可执行文件的完整路径（真实路线、截图和交付检查都靠无头浏览器）',
+})
+
+// ffmpeg：小红书视频「抽音轨 → 转文字」要用；系统 ffmpeg 或 pip 的 imageio-ffmpeg 都行
+let ffmpeg = onPath('ffmpeg')
+if (!ffmpeg && py) {
+  const pre = IS_WIN && py.cmd === 'py' ? ['-3'] : []
+  const r = run(py.exe || py.cmd, [...pre, '-c', 'from imageio_ffmpeg import get_ffmpeg_exe as g;print(g())'])
+  if (r.ok) ffmpeg = r.out.split(/\r?\n/).filter(Boolean).pop()
+}
+report.tools.push({
+  name: 'ffmpeg（小红书视频转文字）',
+  level: 'optional',
+  status: ffmpeg ? 'ok' : 'missing',
+  detail: ffmpeg || 'PATH 里没有 ffmpeg，也没装 imageio-ffmpeg',
+  fix: IS_WIN
+    ? `${py?.cmd || 'python'} -m pip install imageio-ffmpeg`
+    : `${py?.cmd || 'python3'} -m pip install --user --break-system-packages imageio-ffmpeg`,
 })
 
 for (const [cmd, pkg, level, why] of [
@@ -346,7 +373,7 @@ if (asJson) {
 const L = []
 const missReq = report.keys.filter((k) => k.level === 'required' && k.status !== 'ok')
 const missTools = report.tools.filter((t) => t.status !== 'ok' && t.level === 'required')
-const missRec = report.tools.filter((t) => t.status !== 'ok' && t.level !== 'required')
+const missRec = report.tools.filter((t) => t.status !== 'ok' && t.level !== 'required' && t.level !== 'optional')
 const enhance = report.keys.filter((k) => k.level === 'enhance' && k.status !== 'ok')
 const warns = report.keys.flatMap((k) => k.warnings)
 
@@ -376,7 +403,7 @@ for (const k of report.keys) {
 L.push('')
 L.push('【工具】')
 for (const t of report.tools) {
-  const mark = t.status === 'ok' ? '✅' : t.level === 'required' ? '❌' : '⚠️'
+  const mark = t.status === 'ok' ? '✅' : t.level === 'required' ? '❌' : t.level === 'optional' ? '○ ' : '⚠️'
   L.push(`${mark} ${t.name}：${t.detail}`)
   if (t.status !== 'ok') L.push(`   修复：${t.fix}`)
 }

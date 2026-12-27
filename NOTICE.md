@@ -28,7 +28,7 @@
 
 ## 运行时调用的在线服务
 
-高德开放平台、飞猪旅行 AI 开放平台、途牛开放平台、12306、Google Maps Platform、Unsplash、Wikimedia Commons、open.er-api.com / Frankfurter（汇率）。
+高德开放平台、飞猪旅行 AI 开放平台、途牛开放平台、12306、Google Maps Platform、Unsplash、Wikimedia Commons、DeepSeek（语音识别）、open.er-api.com / Frankfurter（汇率）。
 使用这些服务须遵守各自的服务条款；Key 由使用者自行申请，本项目不提供任何 Key。
 
 地图瓦片与路线数据 © 高德地图（GCJ-02 坐标）；Google 地图 © Google。
