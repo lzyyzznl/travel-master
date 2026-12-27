@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Travel expert",
-    "description": "Chinese-language trip planning preset: start a new session and choose Travel expert to query live fares, routes and weather and get an offline HTML roadbook. Bring your own Amap and Fliggy keys (the first run guides you). It plans and looks things up but never books or pays."
+    "description": "Chinese-language trip planning preset: start a new session and choose Travel expert to query live fares, routes and weather and get a single-file HTML roadbook (itinerary and static map read offline; the live map needs a connection). Bring your own Amap and Fliggy keys (the first run guides you). It plans and looks things up but never books or pays."
   }
 }

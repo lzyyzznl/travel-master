@@ -275,6 +275,6 @@ node scripts/install.mjs
 
 **高德容器起不来（一直 `mapReady: false`）**：让 agent 用 `amap-start.sh` 启动，它会清掉残留进程再起。手动排查看 `~/.amap-gui/logs/`。
 
-**路书里地图灰框、不出图**：网络连不上 Google 时会自动换成高德瓦片；还是不行就是高德 Key 的服务平台不是「Web端(JS API)」，见 [KEYS.md](KEYS.md#1-高德地图-amap_key--amap_security_key必需)。
+**路书里地图灰框、不出图**：先看点「切换到可拖动地图」后 CDN 是否连得上（Leaflet 从 unpkg/jsdelivr 加载）；还是不行就是高德 Key 的服务平台不是「Web端(JS API)」，见 [KEYS.md](KEYS.md#1-高德地图-amap_key--amap_security_key必需)。
 
 **跑着跑着停住不动**：多半在等你审批某条命令（DSH 的权限设置），切到 DSH 窗口看一眼。

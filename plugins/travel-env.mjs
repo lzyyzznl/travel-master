@@ -6,7 +6,7 @@
  *     由安装脚本放好；设置了 DSH_HOME 时以它代替 `~/.dsh`）；
  *   · 技能文档、persona、脚本等任何其他文件都**不得**出现明文 Key；
  *   · 各工具（amap-gui / flyai / tuniu 等）统一通过环境变量读取 Key。
- *   · 联网搜索（agent-reach / Exa / Jina Reader）不需要 Key，与本插件无关。
+ *   · 联网搜索（内置 web_search / web_fetch、可选 multi-web-search、Jina Reader）不需要 Key，与本插件无关。
  *
  * 工作方式：本插件在 preset 挂载（= agent 会话建立）时读取 `.env` 并注入 `process.env`，
  * 因此由本 Agent 派生的所有子进程（shell 工具、amap-gui 的 Electron 容器、
@@ -62,11 +62,10 @@ function parseEnv(text) {
   return out
 }
 
-/** 脱敏显示：只暴露前 4 位与长度。 */
+/** 脱敏显示：只暴露长度，不打印任何字符。 */
 function mask(value) {
   if (typeof value !== 'string' || value.length === 0) return '(未配置)'
-  if (value.length <= 8) return `*(${value.length} 位)`
-  return `${value.slice(0, 4)}…(${value.length} 位)`
+  return `*(${value.length} 位)`
 }
 
 /**
@@ -103,7 +102,7 @@ const KNOWN_KEYS = [
   ['FLYAI_API_KEY', '飞猪(flyai，酒店实时价)', true],
   ['TUNIU_API_KEY', '途牛(tuniu，通常走 OAuth 不用填)', false],
   ['UNSPLASH_ACCESS_KEY', 'Unsplash(景点配图，留空走 Wikimedia)', false],
-  ['GOOGLE_MAPS_API_KEY', 'Google Maps(可选增强)', false],
+  ['DEEPSEEK_API_KEY', 'DeepSeek(小红书视频无字幕时语音转写)', false],
 ]
 
 export function apply(ctx, config) {
@@ -165,6 +164,7 @@ export function apply(ctx, config) {
       log('warn', `读取 ${envPath} 失败：${String((error && error.message) || error)}`)
       return
     }
+    state.seen.clear()
 
     for (const [key, raw] of Object.entries(parsed)) {
       state.seen.add(key)
@@ -201,6 +201,14 @@ export function apply(ctx, config) {
       state.applied.add(key)
       state.injectedValues.set(key, value)
       state.loaded.push(key)
+    }
+    // 整行被删除的 Key：若当前值仍是本插件注入的，就撤销；外部已接管的保留
+    for (const key of [...state.applied]) {
+      if (Object.prototype.hasOwnProperty.call(parsed, key)) continue
+      if (process.env[key] === state.injectedValues.get(key)) delete process.env[key]
+      else state.kept.push(key)
+      state.applied.delete(key)
+      state.injectedValues.delete(key)
     }
     state.lastLoadedAt = new Date().toISOString()
   }

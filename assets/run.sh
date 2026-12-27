@@ -36,7 +36,7 @@ fi
 
 set -a
 # shellcheck disable=SC1090
-. "$ENV_FILE"
+. <(tr -d '\r' < "$ENV_FILE")
 set +a
 
 # amap-gui（Electron）必须清除该变量，否则退化成纯 Node

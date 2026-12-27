@@ -167,7 +167,7 @@ function installSkills() {
     const r = syncSkills({ root: ROOT, dest: dir, trash, dryRun: opt.dryRun })
     log(`  ${dir}：${r.names.length} 个技能，新增 ${r.added}，更新 ${r.updated}，未变 ${r.same}`)
 
-    // 途牛官方技能：原样随 tuniu-cli 的 npm 包发布，不在本仓库里重复分发，装了 CLI 就顺手复制过来
+    // 途牛技能已随本仓库分发；若目标目录缺了（旧版或手动删除），再从 tuniu-cli 的 npm 包补一份兜底
     const tuniuDst = path.join(dir, 'tuniu-cli', 'SKILL.md')
     if (!fs.existsSync(tuniuDst)) {
       const root = npmRootGlobal()
@@ -175,7 +175,7 @@ function installSkills() {
       if (tuniuSrc && fs.existsSync(tuniuSrc)) {
         copyFile(tuniuSrc, tuniuDst)
         log(`  tuniu-cli 技能：已从 ${tuniuSrc} 复制`)
-      } else log('  tuniu-cli 技能：没找到（先 npm install -g tuniu-cli，再重跑本脚本即可补上）')
+      } else log('  tuniu-cli 技能：目标目录缺失，且 npm 包里也没找到（先 npm install -g tuniu-cli，再重跑本脚本补上）')
     }
   }
 }

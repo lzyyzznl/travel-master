@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/banner.svg" width="100%" alt="Travel expert: one sentence in, an offline-ready travel roadbook out">
+  <img src="docs/images/banner.svg" width="100%" alt="Travel expert: one sentence in, a travel roadbook whose main content reads offline">
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 **Travel Expert** (旅行专家) is a Chinese-language trip-planning agent preset for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness), built for trips within mainland China.
 
-Tell it "3 days in Chengdu from Shanghai over the National Day holiday, 2 people, ¥6,000". It queries **live** data — 12306 train availability, flight and hotel prices from Fliggy and Tuniu, real transit routes from Amap — checks closing days, ticket-release windows and the weather, then hands you **a single HTML file that works offline**: a day-by-day timeline, draggable maps with real routes, three hotel price tiers, an itemized budget and navigation links for every stop.
+Tell it "3 days in Chengdu from Shanghai over the National Day holiday, 2 people, ¥6,000". It queries **live** data — 12306 train availability, flight and hotel prices from Fliggy and Tuniu, real transit routes from Amap — checks closing days, ticket-release windows and the weather, then hands you **a single HTML roadbook** (itinerary, budget and the static map remain readable offline; the draggable map and live routes need a connection): a day-by-day timeline, three hotel price tiers, an itemized budget and navigation links for every stop.
 
 > [!IMPORTANT]
 > It plans and looks things up. It **never books or pays** for anything. Every price is a reference price at query time.
@@ -40,7 +40,7 @@ Tell it "3 days in Chengdu from Shanghai over the National Day holiday, 2 people
 | **Where to stay** | A vague district | Chosen by where your days actually go; three tiers, always including whole rooms under ¥200 and under ¥400, with room photos |
 | **Reputation and "worth it?"** | A few high-like posts and star ratings | Comments first, author/commenter profiles checked, ads and template posts downweighted; independent sources counted and cross-checked against official, live pricing and Amap facts; marked "unverified" when evidence is thin |
 | **Red flags and negatives** | A few positive posts and off you go | Negative searches first (avoid / bad experience / pitfalls / flops); objective deal-breakers separated from subjective complaints; one subjective complaint does not veto, repeated independent complaints do; a mostly positive, detailed, photo-backed consensus still goes through independent-source and fact checks |
-| **Deliverable** | A wall of chat text | One HTML file: images inlined, mobile-friendly, works offline |
+| **Deliverable** | A wall of chat text | One HTML file: images inlined, mobile-friendly; itinerary/budget/static map readable offline, live map needs a connection |
 | **Quality check** | You find the bugs | A delivery gate: static checks, layout checks at desktop and phone widths, and a screenshot review |
 
 ## Gallery
@@ -58,7 +58,7 @@ Tell it "3 days in Chengdu from Shanghai over the National Day holiday, 2 people
 
 ## Quick start
 
-**Prerequisites**: Node.js ≥ 22, Python 3, Git, Chrome or Edge. The data-source CLIs (Fliggy, Amap, Tuniu) can wait: on its first run the agent tells you what is missing and can install it for you if you agree.
+**Prerequisites**: Node.js ≥ 22, Python ≥ 3.9, Git, Chrome or Edge. The data-source CLIs (Fliggy, Amap, Tuniu) can wait: on its first run the agent tells you what is missing and can install it for you if you agree.
 
 ### Option 1: DSH desktop "Add plugin" (recommended)
 
@@ -92,14 +92,14 @@ The installer sets up the tool scripts, the skills and the 12306 MCP server, reg
 
 ## API keys
 
-All keys live in one file, `~/.dsh/preset-assets/travel-planner/.env`, created on first install. Every key is free to apply for; step-by-step guide in [docs/KEYS.md](docs/KEYS.md) (Chinese).
+All keys live in one file, `~/.dsh/preset-assets/travel-planner/.env`, created on first install. All keys except DeepSeek ASR (pay-as-you-go) are free to apply for; step-by-step guide in [docs/KEYS.md](docs/KEYS.md) (Chinese).
 
 | Key | | For | Without it |
 |---|---|---|---|
 | `AMAP_KEY` + `AMAP_SECURITY_KEY` | **Required** | Amap POIs, in-city routes, real routes on the map | No coordinates or in-city transit |
 | `FLYAI_API_KEY` | **Required** | Live Fliggy flight, hotel and ticket prices | "Trial mode": hotel prices are masked |
-| `GOOGLE_MAPS_API_KEY` | Optional | Interactive Google Maps inside the roadbook | Falls back to keyless embed / Amap tiles / static image |
-| `UNSPLASH_ACCESS_KEY` | Optional | Photos | Falls back to Wikimedia (no key) |
+| `UNSPLASH_ACCESS_KEY` | Optional | Roadbook photos (mood images) | Use `--source wiki` (Wikimedia, no key, attribution required) or skip photos |
+| `DEEPSEEK_API_KEY` | Optional | Transcripts for Xiaohongshu videos without subtitles (audio → ASR) | Only videos with subtitle tracks (`.srt`) can be transcribed |
 | `TUNIU_API_KEY` | Optional | Tuniu as a second source | Usually not needed; use `tuniu auth login` instead |
 
 Changes take effect as soon as you save; no restart needed. Check anytime with:
@@ -129,12 +129,14 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 | `travel-roadbook` | Page skeleton, sourcing, charts, the delivery gate |
 | `train-booking` · `flyai-cli` · `tuniu-cli` · `amap-cli-skill` | How to use 12306 / Fliggy / Tuniu / Amap, and the pitfalls found in testing |
 
+> Optional external skills (not bundled): `travel-journal-creator` (travel journals/photo memories only), `tourmind-booking` (international hotel comparison), `multi-web-search` (multi-engine search), `design-taste-frontend` (page styling). If absent, skip them or use built-in alternatives; even when installed, inside Travel expert they do not replace this workflow, and TourMind's booking/payment paths are not used. `tuniu-cli`'s booking/payment/order paths are never used by this preset. Hindsight preference memory is skipped if not configured locally.
+
 ## Ground rules
 
 - **No booking or payment**, no submitting ID details, no confirming prices on your behalf.
 - **No made-up data**: times, prices and opening hours come from live queries and cite their source.
-- **No scraping Xiaohongshu**: it only reads public notes and comments through the Xiaohongshu MCP (read-only; no page scraping or cookie access). You can also paste note text or a screenshot.
-- **Keys live only in `.env`**. The one exception is the Google Maps key, which is embedded in the roadbook HTML because the browser needs it; restrict it as described in [docs/KEYS.md](docs/KEYS.md).
+- **Xiaohongshu is read-only**: it only reads public notes and comments through the Xiaohongshu MCP (no posting, likes, comments, follows, page scraping or cookie access). You can also paste note text or a screenshot.
+- **Keys live only in `.env`**.
 
 ## Compatibility
 
@@ -142,7 +144,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 |---|---|
 | DeepSeek Harness | `0.3.0-rc.3` (web profile), tested; requires `^0.3.0-rc.3` |
 | OS | This fork is tested on Linux (DSH NEXT Web); Windows / macOS inherit upstream cross-platform handling and were not fully retested |
-| Runtime | Node.js ≥ 22, Python 3 + Pillow, Chrome or Edge |
+| Runtime | Node.js ≥ 22, Python ≥ 3.9 + Pillow, Chrome or Edge |
 | Destinations | Mainland China first; all times in Beijing time |
 
 ## License

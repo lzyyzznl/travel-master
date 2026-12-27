@@ -52,7 +52,7 @@ node scripts/check.mjs
 | `doctor.mjs` | **环境自检**：必需 Key、可选 Key、CLI、Python + Pillow、浏览器、12306 MCP | persona 和 `travel-planning` 技能要求每个新会话开工前跑一次；`--quiet` / `--json` |
 | `run.sh` | 读 `.env` 后执行命令 | 所有要 Key 的 CLI 都要经它跑（见 §4.1） |
 | `amap-start.sh` | 启动高德 amap-gui 容器 | 清残留进程、清 `ELECTRON_RUN_AS_NODE`、自己轮询到就绪 |
-| `map-widget.py` | **路书地图组件**：一条命令出一个 `<figure>`，静态底图 + HTML 中文标注 + 可拖动在线地图 + 每站高德/Google 导航链接 | 降级链 Google JS（有 Key）→ Google 无 Key 嵌入 → Leaflet + 高德瓦片 → 静态图；逐日动线写 `"real_route"` |
+| `map-widget.py` | **路书地图组件**：一条命令出一个 `<figure>`，静态底图 + HTML 中文标注 + 可拖动在线地图 + 每站高德导航链接 | 降级链 Leaflet + 高德瓦片 → 静态图；逐日动线写 `"real_route"` |
 | `amap-route.mjs` | **高德真实路线**：无头浏览器里调高德 JSAPI，拿折线 + 里程/耗时/票价/换乘线路 | `amap-gui route` 的 CLI 不返回坐标，所以另起；有 QPS 退避 |
 | `map-render2.py` | 出静态底图（高德瓦片拼图 + 中文标注） | `width` 填**显示宽度**（通栏 1040），文件自动 2×；瓦片缓存在 `.mapcache/` |
 | `photo-fetch.py` | 抓配图（Unsplash / Wikimedia） | Unsplash 是氛围图库：搜题材词有效、搜地名无效 |
@@ -168,14 +168,12 @@ Start-Process '<DSH 安装目录>\DeepSeek Harness.exe' -ArgumentList '--remote-
 | 12 | 自检工具自己卡死 | CSS 正则在 1 MB 文档上灾难性回溯 | 只在 `<style>` 块里跑 CSS 正则；标签扫描改手写扫描器 |
 | 13 | 进程越来越多 | 每开关一次 bundle 多一份 `12306-mcp` 进程 | 攒一起改，重启生效 |
 | 14 | 底图上的字小如芝麻粒（自己标的字清楚） | `map-render2.py` 旧版按 4 倍画布挑缩放级再整张缩小 | 重写：缩放级按显示尺寸挑、瓦片 1:1、整体 2× 再画标注 |
-| 15 | 以为参考页「内嵌了 Google 地图」 | 参考页其实是静态底图 + SVG/HTML 叠加 + 每站 Google 导航链接 | `map-widget.py` 两者都做 |
-| 16 | Google Key 无效时整块显示「糟糕！出了点问题」 | Key 被拒后同页的无 Key 嵌入也会报错 | 监听 `gm_authFailure`，直接跳到高德瓦片层并提示检查 Key |
-| 17 | 脚本最后一行崩溃 `UnicodeEncodeError: 'gbk'` | Windows 控制台 GBK 打不出 ✅ | 所有脚本强制 stdout/stderr 为 UTF-8 |
-| 18 | agent 不守技能里的规矩 | 结果摘要插件把技能原文压成读后感（见 §4.3） | 摘要插件豁免 `skill`/`read`；最要紧的 5 条写进 persona；技能拆模块 |
-| 19 | 一页三张地图只有一张出得来 | 每个组件各自加载一遍 Google Maps JS API | 整页共用一次加载；`tilesloaded` 之后才切换；10 秒没出来回静态图 |
-| 20 | 含机场的那天，市区几个点挤成一团 | 机场离市区 70 km，框选缩到城市级以外 | 自动识别离群点，不参与框选，在图边放「↘ 机场 · 直线 51 km」 |
-| 21 | 12306 查询报 `Cannot read properties of undefined (reading 'result')` | 超出 15 天预售期时 12306 返回空体 | `vendor/12306-mcp/presale-guard.patch` |
-| 22 | 临时目录越积越多（几个 GB） | 无头浏览器的配置目录用完没删 | `amap-route.mjs`、`map-widget.py` 用完自己清理 |
+| 15 | 脚本最后一行崩溃 `UnicodeEncodeError: 'gbk'` | Windows 控制台 GBK 打不出 ✅ | 所有脚本强制 stdout/stderr 为 UTF-8 |
+| 16 | agent 不守技能里的规矩 | 结果摘要插件把技能原文压成读后感（见 §4.3） | 摘要插件豁免 `skill`/`read`；最要紧的 5 条写进 persona；技能拆模块 |
+| 17 | 一页三张地图只有一张出得来 | 每个组件各自加载一遍 Leaflet | 整页共用一次加载；瓦片 `load` 事件之后才切换；10 秒没出来回静态图 |
+| 18 | 含机场的那天，市区几个点挤成一团 | 机场离市区 70 km，框选缩到城市级以外 | 自动识别离群点，不参与框选，在图边放「↘ 机场 · 直线 51 km」 |
+| 19 | 12306 查询报 `Cannot read properties of undefined (reading 'result')` | 超出 15 天预售期时 12306 返回空体 | `vendor/12306-mcp/presale-guard.patch` |
+| 20 | 临时目录越积越多（几个 GB） | 无头浏览器的配置目录用完没删 | `amap-route.mjs`、`map-widget.py` 用完自己清理 |
 
 ### 其他边界
 
@@ -183,7 +181,7 @@ Start-Process '<DSH 安装目录>\DeepSeek Harness.exe' -ArgumentList '--remote-
 - **不抓小红书**（封号风险）；需要时请用户粘贴正文或发截图。
 - 删东西别用 `rm -r` / `rm -rf`（会被拦），逐个 `rm -f`。
 - 途牛配额：每分钟 5 次、每天 50 次，调用间隔 `sleep 13`，一轮 ≤ 4 次。
-- 天气：国内目的地优先中国天气网 / 中央气象台；境外用 Open-Meteo；都要加不确定性提示。
+- 天气：国内目的地优先 `weather` 工具（中国气象局）；工具不可用、超出 7 天或需要核对预警时再用中国天气网 / 中央气象台；境外用 Open-Meteo；都要加不确定性提示。
 
 ## 7. 发版
 

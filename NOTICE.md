@@ -13,6 +13,7 @@
 | 内容 | 来源 | 许可证 | 改动 |
 |---|---|---|---|
 | `skills/amap-cli-skill/SKILL.md` | [`@amap-lbs/amap-gui`](https://www.npmjs.com/package/@amap-lbs/amap-gui) 自带的 SKILL.md | MIT | Key 读取方式改为本项目的 `.env` + `run.sh`；补充 DSH 下的实测坑 |
+| `skills/tuniu-cli/` | [`tuniu-cli`](https://www.npmjs.com/package/tuniu-cli)（途牛）自带的技能与 references | MIT | 随仓库带一份快照用于自举，顶部加只读/不代订提示；目标目录缺失时安装脚本再从 npm 包补齐 |
 | `vendor/12306-mcp/presale-guard.patch` | 针对 [Joooook/12306-mcp](https://github.com/Joooook/12306-mcp) 的补丁（不含上游源码） | MIT | 预售期外的日期不再抛异常 |
 
 ## 安装时从官方渠道获取（不随仓库分发）
@@ -22,13 +23,14 @@
 | 12306 MCP | 安装脚本从 GitHub 克隆 | MIT |
 | `flyai` CLI（飞猪） | `npm install -g @fly-ai/flyai-cli` | MIT |
 | `amap-gui` CLI（高德） | `npm install -g @amap-lbs/amap-gui` | MIT |
-| `tuniu` CLI 与 `tuniu-cli` 技能（途牛） | `npm install -g tuniu-cli`，技能从该包复制 | MIT |
-| `agent-reach`（可选） | [Panniantong/Agent-Reach](https://github.com/Panniantong/Agent-Reach) | 见上游 |
+| `tuniu` CLI（途牛） | `npm install -g tuniu-cli` | MIT |
 | `design-taste-frontend`（可选） | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | MIT |
+
+`multi-web-search`、`travel-journal-creator`、`tourmind-booking`、Hindsight 属于可选外部能力，不随本仓库分发，是否存在取决于当前 DSH profile / 本机安装；未安装时按技能或 persona 的降级路径继续。本仓库不包含其代码。
 
 ## 运行时调用的在线服务
 
-高德开放平台、飞猪旅行 AI 开放平台、途牛开放平台、12306、Google Maps Platform、Unsplash、Wikimedia Commons、DeepSeek（语音识别）、open.er-api.com / Frankfurter（汇率）。
+高德开放平台、飞猪旅行 AI 开放平台、途牛开放平台、12306、Unsplash、Wikimedia Commons、DeepSeek（语音识别）、open.er-api.com / Frankfurter（汇率）。
 使用这些服务须遵守各自的服务条款；Key 由使用者自行申请，本项目不提供任何 Key。
 
-地图瓦片与路线数据 © 高德地图（GCJ-02 坐标）；Google 地图 © Google。
+地图瓦片与路线数据 © 高德地图（GCJ-02 坐标）。

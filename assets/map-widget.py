@@ -10,7 +10,7 @@ spec 与 map-render2.py 相同（points / route / width / height / title / style
   id        组件 id（同页多张图时必须不同），默认 tm-<随机>
   mode      全程默认交通方式，用于导航链接：drive | transit | walk | ride（默认 transit）
   caption   图注（可选）
-  autoload  true 时页面打开就尝试交互地图（有 Google key 时默认 true，否则 false）
+  autoload  true 时页面打开就尝试交互地图（默认 false，点按钮才加载）
   points[i].leg   这一站「从上一站过来」的方式，覆盖 mode
   points[i].key   label 为 "key" 时只给 key:true 的点常显名字
   focus     "auto"（默认）：离群点（如 70 km 外的机场）不参与框选，在图边放「↘ 名字 · 距离」指示牌；"all" 全部框进来
@@ -20,20 +20,12 @@ spec 与 map-render2.py 相同（points / route / width / height / title / style
 
 页面上呈现成什么样（降级链，任何一层失败都**保留静态图**，绝不白屏）：
   0. 静态底图（map-render2，hd=2）+ HTML 点位与中文名（永远锐利、可点）+ SVG 路线
-  1. 有 GOOGLE_MAPS_API_KEY 且连得上 Google → Google Maps JavaScript API：
-     编号点 + 中文名标签 + 路线 + 自动适配视野（language=zh-CN）
-  2. 无 key、连得上 Google → Google 无 key 嵌入（output=embed），点下方清单切换中心点
-  3. 连不上 Google（境内常态）→ Leaflet + 高德瓦片（免 key、GCJ-02 原生对齐）
-  4. 连 CDN 都不行 → 停在第 0 层，提示一句
-  另外每一站都给「高德打开 / Google 打开 / 从上一站导航」链接（手机上会唤起 App）。
+  1. Leaflet + 高德瓦片（免 key、GCJ-02 原生对齐）：编号点 + 中文名标签 + 路线 + 自动适配视野
+  2. 连 CDN 都不行 → 停在第 0 层，提示一句
+  另外每一站都给「高德打开 / 从上一站导航」链接（手机上会唤起 App）。
 
-坐标：一律 GCJ-02（高德 searchPOI 原样）。Google 在中国大陆的道路图本身就是 GCJ-02
-底图，所以直接用不偏；境外点高德返回的就是 WGS-84，同样直接用。只有切卫星图才会偏——
-本组件只用道路图。
-
-⚠️ Key 会写进 HTML：Maps JavaScript API 的 key 本来就是前端可见的，但路书会被转发，
-所以 key 必须在 Google Cloud 控制台里「API 限制」只勾 Maps JavaScript API，并设好用量上限。
-file:// 打开的页面没有 Referer，「网站限制」会让地图报错——本地看就别加网站限制。
+坐标：一律 GCJ-02（高德 searchPOI 原样）。境外点高德返回的就是 WGS-84，同样直接用。
+只有切卫星图才会偏——本组件只用道路图。
 """
 import argparse, datetime, html, importlib.util, json, os, random, string, subprocess, sys, tempfile, urllib.parse
 for _s in (sys.stdout, sys.stderr):   # Windows 控制台默认 GBK，打印 ⚠ 会崩
@@ -47,11 +39,11 @@ _spec = importlib.util.spec_from_file_location("map_render2", os.path.join(HERE,
 mr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mr)
 
-MODES = {  # 高德 uri mode / Google travelmode / 中文
-    "drive": ("car", "driving", "驾车"),
-    "transit": ("bus", "transit", "公交地铁"),
-    "walk": ("walk", "walking", "步行"),
-    "ride": ("ride", "bicycling", "骑行"),
+MODES = {  # 高德 uri mode / 中文
+    "drive": ("car", "驾车"),
+    "transit": ("bus", "公交地铁"),
+    "walk": ("walk", "步行"),
+    "ride": ("ride", "骑行"),
 }
 HEX = {k: "#%02x%02x%02x" % v for k, v in mr.COLORS.items()}
 
@@ -67,15 +59,6 @@ def amap_nav(a, b, mode):
         "from": "%.6f,%.6f,%s" % (a["lng"], a["lat"], a["name"]),
         "to": "%.6f,%.6f,%s" % (b["lng"], b["lat"], b["name"]),
         "mode": MODES[mode][0], "coordinate": "gaode", "callnative": "1"})
-
-
-def google_place(p):
-    return "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f" % (p["lat"], p["lng"])
-
-
-def google_dir(a, b, mode):
-    return ("https://www.google.com/maps/dir/?api=1&origin=%.6f,%.6f&destination=%.6f,%.6f&travelmode=%s"
-            % (a["lat"], a["lng"], b["lat"], b["lng"], MODES[mode][1]))
 
 
 AMODE = {"drive": "driving", "walk": "walking", "ride": "riding", "transit": "transit",
@@ -121,7 +104,7 @@ def fetch_real_routes(spec, pts):
 def leg_summary(L):
     if L.get("error"):
         return "路线没查到（%s），图上是直线示意" % L["error"]
-    t = "%s %.1f km · %d 分钟" % (MODES[WMODE.get(L["mode"], "transit")][2], L["distance"] / 1000.0, round(L["time"] / 60.0))
+    t = "%s %.1f km · %d 分钟" % (MODES[WMODE.get(L["mode"], "transit")][1], L["distance"] / 1000.0, round(L["time"] / 60.0))
     if L.get("tolls"):
         t += " · 过路费 ¥%s" % L["tolls"]
     if L.get("cost"):
@@ -220,7 +203,6 @@ CSS = """
 .tmap .tm-live iframe{width:100%;height:100%;border:0;display:block}
 .tmap .tm-live .leaflet-container{width:100%;height:100%}
 .tmap .tm-tip{font:600 12px/1.3 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;padding:1px 6px}
-.tmap .tm-glab{background:rgba(255,255,255,.94);padding:1px 6px;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
 .tmap .tm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 6px;font-size:13px;color:#5a5e66}
 .tmap .tm-bar button{font:600 13px system-ui,sans-serif;padding:6px 12px;border-radius:999px;border:1px solid #c9ccd2;background:#fff;color:#1b1d22;cursor:pointer}
 .tmap .tm-bar button[hidden]{display:none}
@@ -242,7 +224,7 @@ var root=document.getElementById(C.id); if(!root) return;
 var live=root.querySelector('.tm-live'), st=root.querySelector('.tm-status');
 var goBtn=root.querySelector('.tm-go'), backBtn=root.querySelector('.tm-back');
 var active=null, busy=false, at=0;
-var G=window.__tmShared||(window.__tmShared={gBad:false,authFail:[],g:null,leaf:null});
+var G=window.__tmShared||(window.__tmShared={leaf:null});
 // 静态层按**实际显示宽度**去重叠：标签是按 1040px 排的，手机上会挤成一团。
 // 相撞的点合并成「1·2」，会撞的名字先藏起来（下方清单里都有）。
 function declutter(){
@@ -277,14 +259,15 @@ function labelPlan(xy){ var dots=C.stops.map(function(s){ var p=xy(s); return [p
     var clash=dots.some(function(q,j){ return j!==i&&hit(q,b); })||kept.some(function(q){ return hit(q,b); });
     if(clash) return 'num'; kept.push(b); return 'name'; }); }
 function once(fn){ var d=false; return function(v){ if(!d){ d=true; fn(v); } }; }
-function probe(url,ms){ return new Promise(function(res){ res=once(res); var im=new Image();
-  setTimeout(function(){res(false);},ms); im.onload=function(){res(true);}; im.onerror=function(){res(false);};
-  im.src=url+'?_='+Date.now(); }); }
 function script(src,ms){ return new Promise(function(res){ res=once(res); var s=document.createElement('script');
-  setTimeout(function(){res(false);},ms); s.src=src; s.async=true; s.onload=function(){res(true);}; s.onerror=function(){res(false);};
+  setTimeout(function(){res(false);},ms); s.src=src; s.async=true; s.crossOrigin='anonymous';
+  if(src.indexOf('leaflet@1.9.4/leaflet.js')>=0) s.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+  s.onload=function(){res(true);}; s.onerror=function(){res(false);};
   document.head.appendChild(s); }); }
 function css(href){ if(document.querySelector('link[href="'+href+'"]')) return; var l=document.createElement('link');
-  l.rel='stylesheet'; l.href=href; document.head.appendChild(l); }
+  l.rel='stylesheet'; l.href=href; l.crossOrigin='anonymous';
+  if(href.indexOf('leaflet@1.9.4/leaflet.css')>=0) l.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+  document.head.appendChild(l); }
 // 在线层先「透明地」画在静态图上面，等瓦片真的出来了才切过去；超时就丢掉，静态图一直在
 function stageLive(){ live.innerHTML=''; live.hidden=false; live.classList.add('tm-loading'); }
 function show(){ live.classList.remove('tm-loading'); root.classList.add('tm-on'); goBtn.hidden=true; backBtn.hidden=false; }
@@ -293,73 +276,7 @@ function reset(msg){ drop(); goBtn.hidden=false; backBtn.hidden=true; if(msg) sa
 function ready(onReady,ms){ return new Promise(function(res){ res=once(res);
   var t=setTimeout(function(){ res(false); },ms); onReady(function(){ clearTimeout(t); res(true); }); }); }
 
-// ── 1. Google Maps JS API（有 key）——整页只加载一次 API，多张图共用
-function loadGoogle(){
-  if(G.g) return G.g;
-  G.g=new Promise(function(res){ res=once(res);
-    if(window.google&&google.maps&&google.maps.Map){ res(true); return; }
-    window.__tmGoogleReady=function(){ res(true); };
-    window.gm_authFailure=function(){ G.gBad=true; res(false); G.authFail.forEach(function(f){ try{ f(); }catch(e){} }); };
-    setTimeout(function(){ res(false); },9000);
-    var s=document.createElement('script'); s.async=true; s.onerror=function(){ res(false); };
-    s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(C.gkey)+'&language=zh-CN&region=CN&callback=__tmGoogleReady';
-    document.head.appendChild(s);
-  });
-  return G.g;
-}
-function viaGoogleJs(){
-  if(G.gBad) return Promise.resolve(false);
-  return loadGoogle().then(function(ok){
-    if(!ok||G.gBad) return false;
-    stageLive(); var div=document.createElement('div'); div.style.cssText='width:100%;height:100%'; live.appendChild(div);
-    var g=google.maps, map=new g.Map(div,{mapTypeControl:false,streetViewControl:false,fullscreenControl:true,gestureHandling:'cooperative'});
-    var b=new g.LatLngBounds(), iw=new g.InfoWindow(), marks=[];
-    C.stops.forEach(function(s){ var pos={lat:s.lat,lng:s.lng}; b.extend(pos);
-      var m=new g.Marker({position:pos,map:map,title:s.name,zIndex:2,
-        icon:{path:g.SymbolPath.CIRCLE,scale:9,fillColor:s.color,fillOpacity:1,strokeColor:'#fff',strokeWeight:2,labelOrigin:new g.Point(0,2.7)},
-        label:(C.labels&&s.showLab)?{text:s.name,color:'#15171b',fontSize:'13px',fontWeight:'600',className:'tm-glab'}:undefined});
-      m.addListener('click',function(){ iw.setContent('<b>'+s.n+'. '+s.esc+'</b><br><a target="_blank" rel="noopener" href="'+s.gurl+'">在 Google 地图打开</a>'); iw.open({map:map,anchor:m}); });
-      marks.push(m);
-    });
-    g.event.addListener(map,'idle',function(){ var pr=map.getProjection(); if(!pr) return; var k=Math.pow(2,map.getZoom());
-      labelPlan(function(s){ var p=pr.fromLatLngToPoint(new g.LatLng(s.lat,s.lng)); return [p.x*k,p.y*k]; }).forEach(function(mode,i){
-        var s=C.stops[i]; marks[i].setLabel(mode==='none'?null:{text:mode==='name'?s.name:s.n,color:'#15171b',fontSize:mode==='name'?'13px':'11px',fontWeight:'600',className:'tm-glab'}); }); });
-    C.paths.forEach(function(P){ P.pts.forEach(function(p){ b.extend(p); });
-      new g.Polyline({path:P.pts,map:map,strokeColor:P.c,strokeWeight:P.dash?3:5,strokeOpacity:P.dash?0:.9,
-        icons:P.dash?[{icon:{path:'M 0,-1 0,1',strokeOpacity:.9,strokeColor:P.c,scale:3},offset:'0',repeat:'12px'}]:null}); });
-    if(C.fit){ b=new g.LatLngBounds(); C.fit.forEach(function(p){ b.extend(p); }); }   // 离群点（机场等）不参与框选
-    if(C.stops.length>1||C.paths.length) map.fitBounds(b,40); else { map.setCenter(b.getCenter()); map.setZoom(15); }
-    // key 被拒：Google 会先画出「出了点问题」再调 gm_authFailure —— 撤掉这层，接着降级
-    G.authFail.push(function(){ if(active&&active.kind==='gjs'){ drop(); busy=true; at=Math.max(at,2); say('Google key 无效，正在换高德底图…'); next(); } });
-    return ready(function(done){ g.event.addListenerOnce(map,'tilesloaded',done); },10000).then(function(ok){
-      if(!ok||G.gBad){ drop(); return false; }
-      active={kind:'gjs',focus:function(s){ map.panTo({lat:s.lat,lng:s.lng}); map.setZoom(Math.max(map.getZoom(),16)); }};
-      show(); say('Google 地图（可拖动缩放）'); return true;
-    });
-  });
-}
-// ── 2. Google 无 key 嵌入
-function ll(p){ return p.lat+','+p.lng; }
-function embedUrl(lat,lng,z){ return 'https://maps.google.com/maps?q='+lat+','+lng+'&z='+z+'&hl=zh-CN&output=embed'; }
-function dirUrl(seq){ return 'https://maps.google.com/maps?saddr='+ll(seq[0])+'&daddr='+seq.slice(1).map(ll).join('+to:')+'&dirflg=d&hl=zh-CN&output=embed'; }
-function viaGoogleEmbed(){
-  if(G.gBad) return Promise.resolve(false);   // 实测：同页 key 被拒后，无 key 嵌入也只会显示「出了点问题」
-  return probe('https://www.google.com/favicon.ico',3500).then(function(ok){
-    if(!ok) return false;
-    // ≥2 个点：路线嵌入（saddr/daddr+to:）按游览顺序串站，Google 按驾车规划，仅示意；1 个点：地点嵌入
-    var seq=(C.route.length>1?C.route:C.stops).slice(0,10);
-    stageLive(); var f=document.createElement('iframe'); f.referrerPolicy='no-referrer-when-downgrade'; f.title='Google 地图';
-    var p=ready(function(done){ f.onload=done; },10000);
-    f.src=seq.length>1?dirUrl(seq):embedUrl(seq[0].lat,seq[0].lng,C.zoom); live.appendChild(f);
-    return p.then(function(ok){
-      if(!ok){ drop(); return false; }
-      active={kind:'gembed',focus:function(s){ f.src=embedUrl(s.lat,s.lng,16); say('Google 地图 · 已定位到「'+s.name+'」，点「回到静态图」再进来可看全程'); }};
-      show(); say(seq.length>1?'Google 地图 · 全程 '+seq.length+' 站（路线由 Google 按驾车规划，仅示意；点下方地点名可定位）':'Google 地图（无 key 嵌入）');
-      return true;
-    });
-  });
-}
-// ── 3. Leaflet + 高德瓦片（境内常态）——整页只加载一次 Leaflet
+// ── 1. Leaflet + 高德瓦片（免 key）——整页只加载一次 Leaflet
 function loadLeaflet(){
   if(G.leaf) return G.leaf;
   var srcs=['https://unpkg.com/leaflet@1.9.4/dist/','https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/'];
@@ -394,12 +311,12 @@ function viaLeaflet(){
       if(!ok){ drop(); return false; }
       active={kind:'leaflet',focus:function(s){ map.setView([s.lat,s.lng],Math.max(map.getZoom(),16)); }};
       show(); setTimeout(function(){ map.invalidateSize(); refit(); ldec(); },60);
-      say('高德底图（可拖动缩放）'+(G.gBad?' · Google key 无效，请检查 .env 里的 GOOGLE_MAPS_API_KEY':(C.gkey?' · Google 连不上，已自动换成高德':'')));
+      say('高德底图（可拖动缩放）');
       return true;
     });
   });
 }
-var chain=[]; if(C.gkey) chain.push(viaGoogleJs); chain.push(viaGoogleEmbed, viaLeaflet);
+var chain=[viaLeaflet];
 function next(){
   if(at>=chain.length){ busy=false; reset('网络连不上在线地图，已保留上面的静态图（它本身就是完整的）'); return; }
   var f=chain[at++]; f().then(function(ok){ if(ok){ busy=false; } else next(); }, function(){ drop(); next(); });
@@ -421,14 +338,15 @@ if(C.autoload){
 """
 
 
-def build(spec, img_path, gkey):
+def build(spec, img_path):
     pts = [p for p in (spec.get("points") or []) if p.get("name")]
     route = spec.get("route") or []
     W, H = int(spec.get("width", 1040)), int(spec.get("height", 640))
     real = fetch_real_routes(spec, pts)
+    real_ok = bool(real) and any(not L.get("error") for L in real)
     paths = []      # [{"c": 颜色, "dash": 步行虚线, "pts": [[lng, lat], ...]}]
     if real:
-        route = [{"lng": p["lng"], "lat": p["lat"]} for p in pts]   # Google 嵌入层按游览顺序串站
+        route = [{"lng": p["lng"], "lat": p["lat"]} for p in pts]   # 按游览顺序串站
         for L in real:
             segs = [sg for sg in (L.get("segments") or []) if len(sg.get("path") or []) >= 2]
             if segs and not L.get("error"):
@@ -523,19 +441,23 @@ def build(spec, img_path, gkey):
                '静态图已含全部点位；在线地图可拖动缩放、看清任意街道</span></div>')
     out.append('<ol class="tm-list">')
     for i, s in enumerate(stops):
-        links = ['<a href="%s" target="_blank" rel="noopener">高德</a>' % E(amap_marker(s)),
-                 '<a href="%s" target="_blank" rel="noopener">Google</a>' % E(google_place(s))]
+        links = ['<a href="%s" target="_blank" rel="noopener">高德</a>' % E(amap_marker(s))]
         if i:
             prev = stops[i - 1]
             links.append('<a href="%s" target="_blank" rel="noopener">从上一站%s导航</a>'
-                         % (E(amap_nav(prev, s, s["leg"])), MODES[s["leg"]][2]))
+                         % (E(amap_nav(prev, s, s["leg"])), MODES[s["leg"]][1]))
         leg_html = '<small class="tm-leg">↳ %s</small>' % E(s["legsum"]) if s.get("legsum") else ""
         out.append('<li><i style="background:%s">%s</i><b data-i="%d" title="在地图上定位">%s</b>%s%s</li>'
                    % (s["color"], E(s["n"]), i, E(s["name"]), " · ".join(links), leg_html))
     out.append('</ol>')
     cap = spec.get("caption")
-    if real:
+    if real_ok:
         note = ("路线为高德实时规划（%s 查询）：实线是乘车/驾车，虚线是步行；蓝=地铁、绿=公交、紫=铁路。底图与坐标：高德地图（GCJ-02）。"
+                % datetime.date.today().isoformat())
+    elif real and not any(not L.get("error") for L in real):
+        note = "真实路线全部没查到，灰色虚线为两端直线示意（以导航链接里的实际规划为准）。底图与坐标：高德地图（GCJ-02）。"
+    elif real:
+        note = ("部分路段没查到真实路线，灰色虚线为两端直线示意（以导航链接里的实际规划为准）；其余为高德实时规划（%s 查询）。底图与坐标：高德地图（GCJ-02）。"
                 % datetime.date.today().isoformat())
     elif paths:
         note = "红线是途经点连线示意，不是导航轨迹。底图与坐标：高德地图（GCJ-02）。"
@@ -544,17 +466,12 @@ def build(spec, img_path, gkey):
     out.append('<figcaption>%s%s</figcaption>' % (E(cap) + " " if cap else "", note))
     out.append('</figure>')
 
-    lats = [p["lat"] for p in stops + route] or [p["lat"] for p in pts]
-    lngs = [p["lng"] for p in stops + route] or [p["lng"] for p in pts]
     cfg = {
-        "id": uid, "gkey": gkey or "", "zoom": z,
-        "autoload": bool(spec.get("autoload", bool(gkey))),
+        "id": uid,
+        "autoload": bool(spec.get("autoload", False)),
         "labels": spec.get("label", True) is not False,
-        "center": {"lat": (min(lats) + max(lats)) / 2, "lng": (min(lngs) + max(lngs)) / 2},
         "stops": [{"name": s["name"], "esc": E(s["name"]), "lat": s["lat"], "lng": s["lng"], "n": s["n"],
-                   "color": s["color"], "showLab": s["lab"] is not None or spec.get("label") != "key",
-                   "gurl": google_place(s)} for s in stops],
-        "route": [{"lat": p["lat"], "lng": p["lng"]} for p in route],
+                   "color": s["color"], "showLab": s["lab"] is not None or spec.get("label") != "key"} for s in stops],
         "fit": [{"lat": p["lat"], "lng": p["lng"]} for p in frame_pts] if far else None,
         "paths": [{"c": P["c"], "dash": P["dash"], "pts": [{"lat": q[1], "lng": q[0]} for q in P["pts"]]} for P in paths],
     }
@@ -569,18 +486,14 @@ def main():
     ap.add_argument("--out", required=True, help="输出 HTML 片段")
     ap.add_argument("--img", help="底图临时文件（默认 <out>.jpg）")
     ap.add_argument("--demo", help="另存一个可直接打开的演示页")
-    ap.add_argument("--no-google-key", action="store_true", help="即使环境里有 key 也不写进页面")
     a = ap.parse_args()
     with open(a.spec, encoding="utf-8") as f:
         spec = json.load(f)
-    gkey = "" if a.no_google_key else os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
-    frag, uid = build(spec, a.img or a.out + ".jpg", gkey)
+    frag, uid = build(spec, a.img or a.out + ".jpg")
     with open(a.out, "w", encoding="utf-8") as f:
         f.write(frag)
-    print("已生成组件 %s → %s（%d KB）  在线层：%s"
-          % (uid, a.out, len(frag.encode()) // 1024,
-             "Google JS API（key 已写入页面，务必在控制台限制 API 与用量）" if gkey
-             else "Google 无 key 嵌入 → 高德 Leaflet → 静态图"))
+    print("已生成组件 %s → %s（%d KB）  在线层：高德 Leaflet → 静态图"
+          % (uid, a.out, len(frag.encode()) // 1024))
     if a.demo:
         with open(a.demo, "w", encoding="utf-8") as f:
             f.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'

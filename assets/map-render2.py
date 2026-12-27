@@ -112,8 +112,7 @@ def fetch_tile(style, z, x, y):
             return im
         except Exception as e:
             if attempt == 2:
-                sys.stderr.write("瓦片失败 z=%d x=%d y=%d: %s\n" % (z, x, y, e))
-                return Image.new("RGB", (TILE, TILE), (232, 232, 228))
+                raise RuntimeError("底图瓦片下载失败 z=%d x=%d y=%d：%s（检查网络/代理后重试）" % (z, x, y, e)) from e
             time.sleep(0.6)
 
 

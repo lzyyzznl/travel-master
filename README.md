@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/banner.svg" width="100%" alt="旅行专家：一句话需求，交付一份能离线打开的旅行路书">
+  <img src="docs/images/banner.svg" width="100%" alt="旅行专家：一句话需求，交付一份主内容离线可读的旅行路书">
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **旅行专家**是 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 里的一个中文旅行规划 agent。
 
-你说「国庆从上海去成都玩 3 天，2 个人，预算 6000」。它会**当场查** 12306 余票、飞猪 / 途牛的机票和酒店价、高德的真实路线，核实闭馆日、预约放票和天气，最后交给你**一个能离线打开的 HTML 文件**：逐日时间轴、可拖动地图、三档酒店、分项预算、每一站的导航链接都在里面，转发给同行的人直接就能看。
+你说「国庆从上海去成都玩 3 天，2 个人，预算 6000」。它会**当场查** 12306 余票、飞猪 / 途牛的机票和酒店价、高德的真实路线，核实闭馆日、预约放票和天气，最后交给你**一个单文件 HTML 路书**（日程、预算与静态地图断网也能读；可拖动地图和真实路线需联网）：逐日时间轴、可拖动地图、三档酒店、分项预算、每一站的导航链接都在里面，转发给同行的人直接就能看。
 
 > [!IMPORTANT]
 > 它只做规划和查询，**绝不代订、代付**。所有价格都是查询时的参考价，预订由你自己在官方渠道完成。
@@ -50,7 +50,7 @@
 | **住哪** | 一个笼统的区域 | 按动线重心选址，三档价格（必有 < ¥200 和 < ¥400 的整间房），附房型实拍 |
 | **口碑与值不值** | 看几篇高赞笔记就下结论 | 评论优先，追作者/评论者主页，广告与模板推广降权；独立来源计数，再和官方、实时价格、高德事实交叉；证据不够就标「待核实」 |
 | **避雷与负面** | 看几条好评就下单 | 负面词先搜够（避雷/踩雷/踩坑/翻车），客观硬伤与主观体验分开；单条主观差评不否决，独立重复才降级；多数正面、客观细节和图文一致也要过独立来源与事实核验 |
-| **交付** | 一大段聊天文字 | 一个 HTML 文件：图片内联、手机也能看、离线可用 |
+| **交付** | 一大段聊天文字 | 一个 HTML 文件：图片内联、手机也能看；断网可读日程/预算/静态图，在线地图需联网 |
 | **出错了怎么办** | 你自己发现 | 交付前自动跑门禁：静态检查、桌面 + 手机两种宽度的布局检查、首屏截图自检 |
 
 ## 🖼️ 效果预览
@@ -70,7 +70,7 @@
 
 ```mermaid
 flowchart LR
-  A["一句话需求"] --> B["需求访谈<br/>只问必要的 5 件事"]
+  A["一句话需求"] --> B["需求访谈<br/>只问必要的几件事"]
   B --> C["硬约束盘点<br/>闭馆 · 放票 · 末班车 · 天气"]
   C --> D["大交通<br/>12306 · 飞猪 · 途牛"]
   D --> E["住宿<br/>选址 + 三档价格"]
@@ -82,11 +82,11 @@ flowchart LR
   H -- 不通过 --> G
 ```
 
-每一步对应一个技能模块，按需加载，不会一次把所有规则塞进上下文；查口碑/近况时加载 `travel-research`。开工前它还会先跑一遍**环境自检**：缺了必需的 Key 会停下来告诉你去哪申请、填到哪；只是没配可选的 Google Maps Key，就不打断你。
+每一步对应一个技能模块，按需加载，不会一次把所有规则塞进上下文；查口碑/近况时加载 `travel-research`。开工前它还会先跑一遍**环境自检**：缺了必需的 Key 会停下来告诉你去哪申请、填到哪；只是没配可选的 Key，就不打断你。
 
 ## 🚀 快速开始
 
-**前提**：Node.js ≥ 22、Python 3、Git、Chrome 或 Edge。数据源 CLI（飞猪 / 高德 / 途牛）可以先不装，agent 第一次开工时会告诉你缺什么，你同意的话它能帮你装。
+**前提**：Node.js ≥ 22、Python ≥ 3.9、Git、Chrome 或 Edge。数据源 CLI（飞猪 / 高德 / 途牛）可以先不装，agent 第一次开工时会告诉你缺什么，你同意的话它能帮你装。
 
 ### 方式一：DSH 桌面版「添加插件」（推荐）
 
@@ -122,14 +122,13 @@ node scripts/install.mjs
 
 ## 🔑 需要哪些 Key
 
-都在一个文件里：`~/.dsh/preset-assets/travel-planner/.env`（首次安装时自动生成）。申请都免费，图文步骤见 **[docs/KEYS.md](docs/KEYS.md)**。
+都在一个文件里：`~/.dsh/preset-assets/travel-planner/.env`（首次安装时自动生成）。除 DeepSeek 语音转写按量计费外，其余 Key 均可免费申请；图文步骤见 **[docs/KEYS.md](docs/KEYS.md)**。
 
 | Key | | 管什么 | 没有会怎样 |
 |---|---|---|---|
 | `AMAP_KEY` + `AMAP_SECURITY_KEY` | **必需** | 高德 POI、市内路线、地图上的真实路线 | 查不了景点坐标和市内交通 |
 | `FLYAI_API_KEY` | **必需** | 飞猪机票、酒店、门票实时价 | 进「体验模式」，酒店价格被遮蔽 |
-| `GOOGLE_MAPS_API_KEY` | 可选增强 | 路书里直接加载可拖动的 Google 地图 | 自动降级到无 Key 嵌入 / 高德瓦片地图 / 静态图 |
-| `UNSPLASH_ACCESS_KEY` | 可选 | 路书配图 | 改用 Wikimedia（免 Key） |
+| `UNSPLASH_ACCESS_KEY` | 可选 | 路书配图（氛围图） | 改用 `--source wiki`（Wikimedia，免 Key，需署名）或跳过配图 |
 | `DEEPSEEK_API_KEY` | 可选 | 小红书视频没字幕时抽音轨 → 语音转文字 | 只拿得到有字幕（`.srt`）的视频文字稿 |
 | `TUNIU_API_KEY` | 可选 | 途牛（第二数据源） | 一般走 `tuniu auth login` 网页授权，不用填 |
 
@@ -160,6 +159,8 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 | `travel-roadbook` | 路书网页骨架、来源标注、天气与预算图表、交付门禁 |
 | `train-booking` · `flyai-cli` · `tuniu-cli` · `amap-cli-skill` | 12306 / 飞猪 / 途牛 / 高德 的用法与实测踩过的坑 |
 
+> 可选外部技能（不随本仓库分发）：`travel-journal-creator`（仅旅行日记/照片回忆）、`tourmind-booking`（国际酒店公共比价）、`multi-web-search`（多引擎搜索）、`design-taste-frontend`（排版）。未安装时跳过或使用内置替代；即使已装，在「旅行专家」模式内也不替代本流程，TourMind 的预订/支付/下单能力不调用；`tuniu-cli` 的预订/支付/下单能力在本预设中一律不调用。Hindsight 偏好记忆若本机未配置则跳过。
+
 ## 💬 怎么用
 
 在「旅行专家」模式里正常说话就行：
@@ -168,27 +169,21 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 - 「帮我看看这份行程有没有问题」+ 贴上行程文字或截图
 - 「第二天太赶了，换个轻松点的」——它会改网页，并告诉你改了哪里
 
-它只问必要的几件事：从哪出发（**绝不默认**）、日期、人数、预算、硬性要求。偏好和节奏先按常理假设，直接出方案让你改。一次完整规划大约 20–30 分钟，产出放在会话的工作目录里。
+它只问必要的几件事：从哪出发（**绝不默认**）、目的地、日期、人数、预算、硬性要求（含这趟最在意的 1–3 件事）。偏好和节奏先按常理假设，直接出方案让你改。一次完整规划大约 20–30 分钟，产出放在会话的工作目录里。
 
 ## 🛡️ 它会守的规矩
 
 - **不代订代付**：不下单、不提交证件信息、不替你确认价格。
 - **数据不编**：时刻、价格、开放时间都来自当次查询并标注来源；查不到就写「未查到，需自行核实」。
 - **不爬小红书**：只通过小红书 MCP 只读查看公开笔记与评论（不抓页面、不读写 cookies）；你也可以直接贴正文或截图。
-- **Key 只在 `.env` 一处**：技能、persona、脚本里都不写明文 Key。Google Maps Key 例外地会写进路书 HTML（浏览器要用），请按 [docs/KEYS.md](docs/KEYS.md) 设好 API 限制和配额。
+- **Key 只在 `.env` 一处**：技能、persona、脚本里都不写明文 Key。
 
 ## ❓ 常见问题
 
 <details>
 <summary><b>要花钱吗？</b></summary>
 
-几个 Key 都可以免费申请，额度够个人用。Google Maps 需要绑定结算账号，但每月有免费额度，而且它是可选的。模型的 token 费用按你在 DSH 里用的模型照常计算。
-</details>
-
-<details>
-<summary><b>没有 Google Maps Key，地图还能用吗？</b></summary>
-
-能。地图组件按「Google 无 Key 嵌入 → 高德瓦片可拖动地图 → 静态图」自动降级，不会白屏。在国内网络下，高德瓦片反而更稳。
+除 DeepSeek 语音转写按量计费外，其余 Key 都可以免费申请，额度够个人用。模型的 token 费用按你在 DSH 里用的模型照常计算。
 </details>
 
 <details>
@@ -200,7 +195,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 <details>
 <summary><b>路书能直接发给同行的人吗？</b></summary>
 
-能。图片都内联在一个 HTML 文件里，对方用浏览器打开即可，手机也能看。如果配了 Google Maps Key，Key 会写进页面；不想带 Key 就让它生成地图时加 `--no-google-key`。
+能。图片都内联在一个 HTML 文件里，对方用浏览器打开即可，手机也能看。
 </details>
 
 <details>
@@ -227,7 +222,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 |---|---|
 | DeepSeek Harness | `0.3.0-rc.3`（web profile）实测通过；要求 `^0.3.0-rc.3` |
 | 系统 | 当前分叉在 Linux（DSH NEXT Web）实测；Windows / macOS 沿用上游的跨平台处理，未完整复测 |
-| 运行环境 | Node.js ≥ 22、Python 3 + Pillow、Chrome 或 Edge |
+| 运行环境 | Node.js ≥ 22、Python ≥ 3.9 + Pillow、Chrome 或 Edge |
 | 目的地 | 中国大陆为主；时间一律按北京时间 |
 
 ## 🗂️ 仓库结构

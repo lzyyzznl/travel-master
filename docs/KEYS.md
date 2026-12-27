@@ -48,35 +48,15 @@ FLYAI_API_KEY=粘贴飞猪的 API Key
 
 **不填会怎样**：`flyai` 退回「体验模式」。机票价格基本还准，但**酒店价格会被遮蔽**成 `¥3xx` 这种，agent 没法给出可靠的三档酒店推荐（它会如实告诉你结果受限）。
 
-## 3. Google Maps `GOOGLE_MAPS_API_KEY`（可选增强）
+## 3. Unsplash `UNSPLASH_ACCESS_KEY`（可选）
 
-**管什么**：路书打开时，地图直接加载可拖动缩放的 Google 地图（编号点 + 中文名 + 路线）。
-
-**不填会怎样**：一切照常。地图组件按「Google 无 Key 嵌入 → 高德瓦片可拖动地图 → 静态图」自动降级，不会白屏。在国内网络下高德瓦片反而更稳。
-
-**申请**：
-
-1. 打开 <https://console.cloud.google.com/google/maps-apis/credentials>，新建一个项目。
-2. 启用 **Maps JavaScript API**。Google 要求绑定结算账号，但每月有免费额度，个人看路书用不完。
-3. 「创建凭据 → API 密钥」，复制填 `GOOGLE_MAPS_API_KEY`。
-4. **一定要做的限制**（这个 Key 会明文写进路书 HTML，路书会被转发）：
-   - 「API 限制」只勾 **Maps JavaScript API**；
-   - 在配额页给 Maps JavaScript API 设**每日上限**；
-   - **不要**加「网站（HTTP referrer）」限制：路书用 `file://` 打开没有 Referer，加了会直接报错。
-
-某份路书不想带 Key（比如要公开发出去）：让 agent 生成地图时加 `--no-google-key`。
-
-Key 填错时，地图会显示「Google key 无效，请检查 .env 里的 GOOGLE_MAPS_API_KEY」并自动换成高德底图。
-
-## 4. Unsplash `UNSPLASH_ACCESS_KEY`（可选）
-
-**管什么**：路书配图（氛围图）。不填就用 Wikimedia（免 Key）。
+**管什么**：路书配图（氛围图）。不填就改用 `--source wiki`（Wikimedia，免 Key，需按返回的许可/作者信息署名）或跳过配图；脚本不会自动回退。
 
 1. 打开 <https://unsplash.com/developers>，注册登录。
 2. 「Your apps → New Application」，同意使用条款。
 3. 复制 **Access Key**（不是 Secret Key），填 `UNSPLASH_ACCESS_KEY`。
 
-## 5. 途牛 `TUNIU_API_KEY`（可选，一般不用填）
+## 4. 途牛 `TUNIU_API_KEY`（可选，一般不用填）
 
 途牛走网页授权。在终端运行：
 
@@ -88,7 +68,7 @@ tuniu auth login --daemon
 
 需要 API Key 兜底时去 <https://open.tuniu.com> 申请。途牛有配额：每分钟 5 次、每天 50 次，agent 会自己控制节奏。
 
-## 6. DeepSeek `DEEPSEEK_API_KEY`（可选，小红书视频转文字）
+## 5. DeepSeek `DEEPSEEK_API_KEY`（可选，小红书视频转文字）
 
 **管什么**：小红书视频笔记**没有字幕轨**时，把视频抽音轨后交给 DeepSeek 语音识别（ASR）转成文字（`assets/xhs-video-text.py`）。有字幕轨的视频走免费的 `.srt`，不需要这个 Key。
 
@@ -98,7 +78,7 @@ tuniu auth login --daemon
 
 计费按音频时长：¥0.78/小时（限时 5 折 ¥0.39/小时），一条 2 分钟视频约 2 分钱。接口限制单次 120 秒 / 8 MiB，脚本会自动分段再拼接（时间戳按分段估算）。
 
-## 7. 其他可选设置
+## 6. 其他可选设置
 
 ```ini
 # 访问境外资源（Wikimedia 配图、境外网页）需要代理时；国内站点会自动直连
@@ -111,4 +91,4 @@ CHROME_PATH="D:/Apps/Chrome/chrome.exe"
 PYTHON=python3
 ```
 
-联网搜索（DSH 内置 web 工具、agent-reach、Exa、Jina）**不需要任何 Key**。
+联网搜索（DSH 内置 `web_search` / `web_fetch`、可选 `multi-web-search`、Jina Reader）**不需要任何 Key**。

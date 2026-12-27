@@ -8,6 +8,8 @@ metadata: {"openclaw": {"emoji": "🧳", "category": "travel", "tags": ["途牛"
 
 # 途牛旅行助手
 
+> **旅行专家预设内的硬约束（高于下文）**：本技能只用于查询、比价与信息整理；`saveOrder`、`create_ticket_order`、`bookTrain` 等下单/支付/取消类写操作一律不调用。预订由用户在官方渠道自行完成。
+
 > **首次调用任一服务前，必须先 Read `references/<server>.md` 确认工具名与参数，禁止凭记忆拼写工具名。** 下单/取消、参数不确定或工具报错时同样必须先读该 reference。若文件不存在，改用 `tuniu schema <server> -o json`，必要时再 `tuniu help <server> <tool>`。
 
 当用户询问航班、酒店、企业商旅酒店、门票、火车票、邮轮、度假产品、打包订等旅行服务时，通过 **tuniu CLI** 调用途牛服务。

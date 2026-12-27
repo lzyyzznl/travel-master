@@ -9,7 +9,7 @@
  *
  * 用法：
  *   node check-layout.mjs "file:///D:/path/to/路书.html" [宽度] [高度]
- * 返回码：0 = 干净，1 = 有问题（便于串进交付流程）
+ * 返回码：0 = 干净，1 = 有问题或自检无法完成（便于串进交付流程）
  *
  * ⚠️ 不要用"超长视口截图 + 裁切坐标"来判断重叠——超长视口下布局不同，
  *    缩放预览还会让人眼误判。这里量的是布局引擎的权威数值。
@@ -37,7 +37,7 @@ const CHROME_CANDIDATES = [
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge',
 ];
 const CHROME = CHROME_CANDIDATES.find(p => p && fs.existsSync(p));
-if (!CHROME) { console.error('找不到 Chrome/Edge，跳过视觉自检（请人工看图）'); process.exit(0); }
+if (!CHROME) { console.error('找不到 Chrome/Edge，视觉自检无法完成（请安装或设置 CHROME_PATH）'); process.exit(1); }
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-chk-'));
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run',
@@ -80,8 +80,8 @@ const AUDIT = `(async () => {
   const isAnc = (a, b) => { for (let p = b; p; p = p.parentElement) if (p === a) return true; return false; };
 
   const all = [];
-  // 第三方地图（Google / Leaflet）内部自己叠瓦片、canvas、标签，重叠是它的正常画法，不归我们管
-  const THIRD_PARTY = '.tm-live *, .gm-style *, .leaflet-container *, iframe *';
+  // 第三方地图（Leaflet）内部自己叠瓦片、canvas、标签，重叠是它的正常画法，不归我们管
+  const THIRD_PARTY = '.tm-live *, .leaflet-container *, iframe *';
   document.querySelectorAll('body *').forEach(el => {
     if (el.matches(THIRD_PARTY)) return;
     const cs = getComputedStyle(el);
@@ -223,10 +223,23 @@ const AUDIT = `(async () => {
 
 function line(s) { console.log(s); }
 
+let cleaned = false;
+async function cleanup() {
+  if (cleaned) return;
+  cleaned = true;
+  try { chrome.kill(); } catch {}
+  await sleep(300);
+  try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  process.once(signal, async () => { await cleanup(); process.exit(code); });
+}
+
 try {
-  if (!await waitPort(PORT)) { console.error('CDP 端口没起来，跳过视觉自检'); process.exit(0); }
+  if (!await waitPort(PORT)) throw new Error('CDP 端口没起来，视觉自检未完成');
   const list = await getJSON(`http://127.0.0.1:${PORT}/json/list`);
   const t = list.find(x => x.type === 'page');
+  if (!t) throw new Error('CDP 里没有可用的页面');
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   let id = 0; const pend = new Map();
   const send = (m, p) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method: m, params: p })); });
@@ -234,12 +247,13 @@ try {
   await new Promise(r => ws.addEventListener('open', r));
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: URL_ARG });
+  const nav = await send('Page.navigate', { url: URL_ARG });
+  if (nav && nav.errorText) throw new Error('页面导航失败：' + nav.errorText);
   await sleep(7000);
 
   // awaitPromise：脚本是 async IIFE（要逐屏滚动），必须等它完成
   const r = await send('Runtime.evaluate', { expression: AUDIT, returnByValue: true, awaitPromise: true, timeout: 60000 });
-  if (!r.result || !r.result.value) { console.error('取不到布局数据'); process.exit(0); }
+  if (!r.result || !r.result.value) throw new Error('取不到布局数据');
   const d = JSON.parse(r.result.value);
 
   line(`视口 ${VW}x${VH}  页面高 ${d.pageH}  元素 ${d.count}`);
@@ -267,14 +281,16 @@ try {
       line(`   ${o.ratio}% 被压  「${o.el}」y${o.y}  ${o.txt ? '「' + o.txt + '」' : ''}  ← 压住它的是 ${o.by}`));
   }
 
-  if (!bad) { line('\n✅ 布局自检通过：无重叠、无溢出、无零尺寸容器、无横向溢出'); process.exit(0); }
-  line(`\n共 ${bad} 处问题。改完再跑一次，直到干净。`);
-  process.exit(1);
+  if (!bad) {
+    line('\n✅ 布局自检通过：无重叠、无溢出、无零尺寸容器、无横向溢出');
+  } else {
+    line(`\n共 ${bad} 处问题。改完再跑一次，直到干净。`);
+    process.exitCode = 1;
+  }
 } catch (e) {
-  console.error('自检出错：' + e.message);
-  process.exit(0);   // 自检本身失败不应阻断交付，但要人工看图
+  console.error('自检未完成：' + e.message + '（这表示无法确认布局，不代表页面通过）');
+  process.exitCode = 1;
 } finally {
-  try { chrome.kill(); } catch {}
-  await sleep(300);
-  try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
+  await cleanup();
 }
+process.exit(process.exitCode || 0);

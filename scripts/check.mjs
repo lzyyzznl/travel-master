@@ -101,8 +101,7 @@ else ok('cordis.patch.yml 里没有本机绝对路径')
 
 // 5. 密钥与隐私扫描
 const SECRET = [
-  [/AIza[0-9A-Za-z_-]{35}/, 'Google API Key'],
-  [/\b(AMAP_KEY|AMAP_SECURITY_KEY|FLYAI_API_KEY|TUNIU_API_KEY|UNSPLASH_ACCESS_KEY|GOOGLE_MAPS_API_KEY)\s*=\s*["']?(?!your_|PLACEHOLDER)[A-Za-z0-9_-]{16,}/, '.env 里的真实 Key'],
+  [/\b(AMAP_KEY|AMAP_SECURITY_KEY|FLYAI_API_KEY|TUNIU_API_KEY|UNSPLASH_ACCESS_KEY)\s*=\s*["']?(?!your_|PLACEHOLDER)[A-Za-z0-9_-]{16,}/, '.env 里的真实 Key'],
   [/\bsk-[A-Za-z0-9]{20,}/, 'sk- 开头的密钥'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, '私钥'],
   [/[A-Z]:[\\/]Users[\\/](?!<|你|\$|%|you[\\/])[A-Za-z0-9._-]+[\\/]/, '本机用户目录绝对路径'],
@@ -115,10 +114,30 @@ for (const f of files) {
   const t = fs.readFileSync(f, 'utf8')
   for (const [re, what] of SECRET) {
     const m = t.match(re)
-    if (m) leaks.push(`${rel(f)}：疑似${what}（${m[0].slice(0, 12)}…）`)
+    if (m) leaks.push(`${rel(f)}：疑似${what}（命中长度 ${m[0].length}）`)
   }
 }
 leaks.length ? leaks.forEach((l) => bad(l)) : ok(`密钥 / 隐私扫描（${files.length} 个文件）`)
+
+// 6. 文档与配置的单一真源（避免已修好的漂移回归）
+const STALE = /\b(?:GOOGLE_MAPS_API_KEY|gm-style|tm-glab|tilesloaded|agent-reach|Exa)\b|--no-google-key/
+const staleHits = []
+for (const f of files) {
+  if (/\.(png|jpe?g|gif|ico|zst|zstd)$/i.test(f)) continue
+  if (rel(f) === 'scripts/check.mjs') continue
+  if (STALE.test(fs.readFileSync(f, 'utf8'))) staleHits.push(rel(f))
+}
+staleHits.length ? bad(`还有已移除的术语（Google/agent-reach 等）：${staleHits.join(', ')}`) : ok('没有已移除的 Google / agent-reach 术语')
+
+const envKeys = [...fs.readFileSync(path.join(ROOT, 'assets', '.env.example'), 'utf8').matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1])
+const keyDocs = ['assets/doctor.mjs', 'plugins/travel-env.mjs', 'README.md', 'README.en.md', 'docs/KEYS.md']
+const missingKeys = []
+for (const key of envKeys) {
+  for (const d of keyDocs) {
+    if (!fs.readFileSync(path.join(ROOT, d), 'utf8').includes(key)) missingKeys.push(`${key} → ${d}`)
+  }
+}
+missingKeys.length ? bad(`Key 清单不一致：${missingKeys.join('；')}`) : ok(`Key 清单一致（.env.example / doctor / travel-env / README 中英 / KEYS，共 ${envKeys.length} 个）`)
 
 console.log(fail ? `\n${fail} 项没过` : '\n全部通过')
 process.exit(fail ? 1 : 0)

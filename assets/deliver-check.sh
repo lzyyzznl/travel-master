@@ -17,7 +17,7 @@ F="${1:?用法: deliver-check.sh <路书.html>}"
 [ -f "$F" ] || { echo "❌ 找不到文件：$F"; exit 2; }
 export PYTHONIOENCODING=utf-8
 # .env 里可能有 CHROME_PATH / PYTHON（浏览器、Python 装在非常规位置时）
-if [ -f "$HERE/.env" ]; then set -a; . "$HERE/.env"; set +a; fi
+if [ -f "$HERE/.env" ]; then set -a; . <(tr -d '\r' < "$HERE/.env"); set +a; fi
 PY="${PYTHON:-}"
 if [ -z "$PY" ]; then
   for c in python python3; do
@@ -26,7 +26,7 @@ if [ -z "$PY" ]; then
 fi
 [ -n "$PY" ] || { echo "❌ 找不到 Python 3（node \"$HERE/doctor.mjs\" 看怎么装）"; exit 2; }
 ABS="$(cd "$(dirname "$F")" && pwd -W 2>/dev/null || pwd)/$(basename "$F")"
-URL="file:///${ABS#/}"
+URL="$("$PY" -c 'import sys, pathlib; print(pathlib.Path(sys.argv[1]).as_uri())' "$ABS")"
 FAIL=0; WARN=0
 hr(){ echo; echo "── $1 ──────────────────────────────"; }
 
@@ -51,11 +51,19 @@ if maps == 0:
     print("  ❌ 没有用 map-widget.py 出地图（travel-maps 技能）：静态图字小、不能拖、没导航链接"); bad = 1
 if maps and 'stroke-dasharray="5 5"' not in s and '高德实时规划' not in s:
     print("  ⚠ 地图里没有真实路线：逐日动线的 spec 要写 \"real_route\"（travel-maps 技能）")
+if '真实路线全部没查到' in s or '部分路段没查到真实路线' in s:
+    print("  ❌ 地图里有路段没拿到真实路线（页面已退化为直线示意；补查或修好后再交付）"); bad = 1
 for w in ['TODO', 'TBD', 'lorem', '待补充', '示例数据', 'XXX', '某某']:
     if w in txt:
         print(f"  ❌ 页面里残留占位词「{w}」"); bad = 1
-if '"gkey": "AIza' in s:
-    print("  ℹ 页面内嵌了 Google Maps key（转发前确认 key 已在控制台限制 API 与配额）")
+for pat, name in [
+    (r'(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}', 'sk- 密钥'),
+    (r'AIza[0-9A-Za-z_-]{20,}', 'API Key'),
+    (r'Authorization\s*[:=]\s*Bearer\s+[A-Za-z0-9._-]{16,}', 'Bearer token'),
+    (r'(?:AMAP_KEY|AMAP_SECURITY_KEY|FLYAI_API_KEY|TUNIU_API_KEY|UNSPLASH_ACCESS_KEY|DEEPSEEK_API_KEY)\s*[=:]\s*["\']?[A-Za-z0-9_-]{16,}', '明文 Key 变量'),
+]:
+    if re.search(pat, s):
+        print(f"  ❌ 页面里疑似含{name}"); bad = 1
 dead = [m for m in re.findall(r'<button\b[^>]*>', s) if 'onclick' not in m and 'class=' not in m and 'id=' not in m]
 if dead:
     print(f"  ⚠ {len(dead)} 个 <button> 没有 class/id/onclick，可能是按了没反应的假按钮")
@@ -64,7 +72,11 @@ PY
 
 hr "4/4 首屏截图"
 OUT="${F%.html}.check.png"
-timeout 90 node "$HERE/shot.mjs" "$URL" "body" "$OUT" 0 0 >/dev/null 2>&1 && echo "  已截图：$OUT（用 read_image 看一眼）" || echo "  截图失败（不阻断，但请人工打开看）"
+if timeout 90 node "$HERE/shot.mjs" "$URL" "body" "$OUT" 0 0 >/dev/null 2>&1; then
+  echo "  已截图：$OUT（用 read_image 看一眼）"
+else
+  echo "  ❌ 截图失败：无法人工确认首屏，交付门禁不通过"; FAIL=1
+fi
 
 echo
 if [ $FAIL -eq 0 ]; then echo "✅ 交付门禁通过"; exit 0; else echo "❌ 交付门禁没过：按上面列出的问题修完再跑一次"; exit 1; fi

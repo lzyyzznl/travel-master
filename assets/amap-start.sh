@@ -23,7 +23,7 @@ fi
 
 set -a
 # shellcheck disable=SC1090
-. "$ENV_FILE"
+. <(tr -d '\r' < "$ENV_FILE")
 set +a
 
 # ── 国内站点必须直连（同 run.sh）────────────────────────────────
@@ -36,7 +36,7 @@ if [ -z "${AMAP_KEY:-}" ]; then
   echo "❌ .env 里 AMAP_KEY 为空，请先填写（申请：https://console.amap.com/dev/key/app）" >&2
   exit 1
 fi
-echo "✅ KEY 已加载：AMAP_KEY=${AMAP_KEY:0:6}…（${#AMAP_KEY} 位）"
+echo "✅ KEY 已加载：AMAP_KEY（${#AMAP_KEY} 位）"
 
 # 1) 已在运行且地图就绪 → 直接复用
 STATUS="$(env -u ELECTRON_RUN_AS_NODE amap-gui status 2>/dev/null || true)"

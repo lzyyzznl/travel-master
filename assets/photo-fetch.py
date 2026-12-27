@@ -318,7 +318,7 @@ def main():
 
     with open(os.path.join(a.outdir, "credits.json"), "w", encoding="utf-8") as f:
         json.dump(credits, f, ensure_ascii=False, indent=1)
-    print("\n完成。图片在 %s/ ，清单见 credits.json（仅作内部记录，不必展示到页面上）" % a.outdir)
+    print("\n完成。图片在 %s/ ，清单见 credits.json（Wikimedia 等 CC 图片须把作者/许可/链接写进页脚或图注；Unsplash 按用户要求可匿名）" % a.outdir)
 
 
 if __name__ == "__main__":

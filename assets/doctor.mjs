@@ -61,26 +61,11 @@ const KEYS = [
     steps: ['注册并登录', '完成平台实名认证', '在控制台领取 API Key，填 FLYAI_API_KEY'],
   },
   {
-    names: ['GOOGLE_MAPS_API_KEY'],
-    level: 'enhance',
-    title: 'Google Maps JavaScript API Key（可选增强）',
-    purpose: '路书打开时直接加载可拖动的 Google 地图（编号点 + 中文名 + 路线）',
-    without: '不影响使用：地图自动降级到 Google 无 Key 嵌入 / 高德瓦片可拖动地图 / 静态图',
-    url: 'https://console.cloud.google.com/google/maps-apis/credentials',
-    steps: [
-      '新建项目，启用「Maps JavaScript API」（需绑定结算账号，有每月免费额度）',
-      '「创建凭据 → API 密钥」，填 GOOGLE_MAPS_API_KEY',
-      'API 限制只勾 Maps JavaScript API，并设每日配额上限（Key 会写进路书 HTML）',
-      '不要加「网站 (HTTP referrer)」限制：路书用 file:// 打开没有 Referer，加了会报错',
-    ],
-    format: (v) => /^AIza[0-9A-Za-z_-]{35}$/.test(v) || 'Google API Key 一般以 AIza 开头、共 39 位',
-  },
-  {
     names: ['UNSPLASH_ACCESS_KEY'],
     level: 'optional',
     title: 'Unsplash Access Key（可选）',
     purpose: '路书配图（氛围图）',
-    without: '自动改用 Wikimedia（免 Key）',
+    without: '改用 --source wiki（Wikimedia，免 Key，需署名）或跳过配图',
     url: 'https://unsplash.com/developers',
     steps: ['「Your apps → New Application」，同意条款', '复制 Access Key（不是 Secret Key）'],
   },
@@ -374,11 +359,10 @@ const L = []
 const missReq = report.keys.filter((k) => k.level === 'required' && k.status !== 'ok')
 const missTools = report.tools.filter((t) => t.status !== 'ok' && t.level === 'required')
 const missRec = report.tools.filter((t) => t.status !== 'ok' && t.level !== 'required' && t.level !== 'optional')
-const enhance = report.keys.filter((k) => k.level === 'enhance' && k.status !== 'ok')
 const warns = report.keys.flatMap((k) => k.warnings)
 
 if (quiet && report.ok && missRec.length === 0 && warns.length === 0) {
-  console.log(`✅ 旅行专家环境就绪${enhance.length ? '（可选：配 GOOGLE_MAPS_API_KEY 后地图更好用）' : ''}`)
+  console.log('✅ 旅行专家环境就绪')
   process.exit(0)
 }
 
@@ -388,7 +372,7 @@ L.push('')
 L.push('【密钥】')
 for (const k of report.keys) {
   const mark = k.status === 'ok' ? '✅' : k.level === 'required' ? '❌' : '○ '
-  const tag = k.level === 'required' ? '必需' : k.level === 'enhance' ? '可选增强' : '可选'
+  const tag = k.level === 'required' ? '必需' : '可选'
   L.push(`${mark} ${k.names.join(' + ')}（${tag}）— ${k.purpose}`)
   if (k.status !== 'ok' && (k.level !== 'optional' || !quiet)) {
     if (k.missing.length < k.names.length) L.push(`   还缺：${k.missing.join(', ')}`)
@@ -409,13 +393,14 @@ for (const t of report.tools) {
 }
 L.push('')
 if (report.ok) {
-  L.push(`结论：✅ 必需项齐全，可以开始规划。${enhance.length ? '（可选：配上 GOOGLE_MAPS_API_KEY，路书地图更好用）' : ''}`)
+  L.push('结论：✅ 必需项齐全，可以开始规划。')
 } else {
   const parts = []
   if (missReq.length) parts.push(`缺 ${missReq.map((k) => k.names.join('+')).join('、')}`)
   if (missTools.length) parts.push(`缺工具 ${missTools.map((t) => t.name).join('、')}`)
   L.push(`结论：❌ ${parts.join('；')}。`)
-  L.push(`把 Key 填进 ${ENV_FILE}（格式 NAME=值，等号两边别留空格），保存即生效，不用重启 DSH。`)
+  if (missReq.length) L.push(`把 Key 填进 ${ENV_FILE}（格式 NAME=值，等号两边别留空格），保存即生效，不用重启 DSH。`)
+  if (missTools.length) L.push('缺工具：先按上面各工具的“修复”命令安装；装完 12306 MCP 需完全退出并重开 DSH。')
 }
 if (report.install?.repo) L.push(`安装来源：${report.install.repo}（${report.install.version}）`)
 console.log(L.join('\n'))
