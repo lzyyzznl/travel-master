@@ -246,7 +246,7 @@ travel-master/
 │   └── …
 ├── skills/               技能 → ~/.dsh/skills/
 ├── locale/               插件列表里的中英文标题与描述
-├── icon.svg              插件图标
+├── icon.png              插件图标（插画）
 ├── vendor/12306-mcp/     12306 MCP 的上游版本号 + 预售期补丁
 ├── scripts/              install.mjs（安装 / 升级 / 卸载）、build-persona.mjs、check.mjs、lib/sync.mjs
 ├── .github/workflows/    提交前自检 CI
