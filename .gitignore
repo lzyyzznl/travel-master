@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Local secrets and per-machine configuration
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Logs, caches and generated artifacts
+*.log
+*.tmp
+*.cache
+.cache/
+.mapcache/
+__pycache__/
+*.pyc
+
+# DSH install records (live under ~/.dsh, never in the repo)
+.install.json
+.dsh-install.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
