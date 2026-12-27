@@ -118,7 +118,7 @@ node scripts/install.mjs
 
 > 用 DSH Web / NEXT（`web` profile）的，把最后一步换成 `node scripts/install.mjs --profile web`：脚本会优先选已存在的 `desktop` profile。
 
-脚本会装好工具脚本、技能和 12306 MCP，把仓库注册成 DSH 的 bundle，最后跑一遍环境自检。选项、升级、卸载、排障见 **[docs/INSTALL.md](docs/INSTALL.md)**。
+脚本会装好工具脚本、技能、12306 MCP、Bilibili MCP 和大众点评 MCP（后两者的登录态需你自己在终端扫码），把仓库注册成 DSH 的 bundle，最后跑一遍环境自检。选项、升级、卸载、排障见 **[docs/INSTALL.md](docs/INSTALL.md)**。
 
 ## 🔑 需要哪些 Key
 
@@ -151,7 +151,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 | 技能 | 内容 |
 |---|---|
 | `travel-planning` | **总控**：规划信条、需求访谈、行程骨架、逐日编排、自检；告诉 agent 每一步加载哪个模块 |
-| `travel-research` | **口碑核验**：小红书作者/评论者主页与评论评审、正面与避雷/踩雷/踩坑负面搜索、客观硬伤 vs 主观体验分级、广告与推广降权、独立来源计数与图文证据、官方/飞猪/途牛/高德事实交叉、证据台账与结论分级 |
+| `travel-research` | **口碑核验**：小红书作者/评论者主页与评论评审、正面与避雷/踩雷/踩坑负面搜索、客观硬伤 vs 主观体验分级、广告与推广降权、独立来源计数与图文证据、官方/飞猪/途牛/高德事实交叉、B 站视频/评论作外部体验来源（`bilibili-mcp` 只读，文字稿优先原生字幕、无字幕走 DeepSeek ASR）、证据台账与结论分级 |
 | `travel-constraints` | 硬约束：闭馆日、预约放票、实名限量、时段票、末班车、天气窗口、高原 |
 | `travel-transport` | 大交通取舍（按门到门时间比较飞机和高铁）、市内每段怎么走 |
 | `travel-hotels` | 选址、三档价格梯度、途牛低配额下怎么挑、房型实拍图 |
@@ -176,6 +176,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 - **不代订代付**：不下单、不提交证件信息、不替你确认价格。
 - **数据不编**：时刻、价格、开放时间都来自当次查询并标注来源；查不到就写「未查到，需自行核实」。
 - **不爬小红书**：只通过小红书 MCP 只读查看公开笔记与评论（不抓页面、不读写 cookies）；你也可以直接贴正文或截图。
+- **B 站只读**：只通过 Bilibili MCP 检索视频、字幕/转写与评论；不抓页面、不导出 cookies，写操作一律不调用。
 - **Key 只在 `.env` 一处**：技能、persona、脚本里都不写明文 Key。
 
 ## ❓ 常见问题
@@ -242,13 +243,14 @@ travel-master/
 │   ├── run.sh              带 Key 执行 CLI（DSH 的 shell 拿不到 Host 注入的环境变量）
 │   ├── map-widget.py       路书地图组件（静态底图 + 可拖动地图 + 真实路线 + 导航链接）
 │   ├── amap-route.mjs      高德真实路线（无头浏览器里调 JSAPI）
-│   ├── xhs-video-text.py  小红书视频 → 文字（字幕 srt 优先，无字幕则抽音轨走 DeepSeek ASR）
+│   ├── video-text.py      视频 → 文字（小红书 / B 站；字幕优先，无字幕则抽音轨走 DeepSeek ASR）
 │   ├── deliver-check.sh    交付门禁
 │   └── …
 ├── skills/               技能 → ~/.dsh/skills/
 ├── locale/               插件列表里的中英文标题与描述
 ├── icon.png              插件图标（插画）
 ├── vendor/12306-mcp/     12306 MCP 的上游版本号 + 预售期补丁
+├── vendor/dianping-mcp/  大众点评 MCP 的上游版本号 + 页面解析补丁
 ├── scripts/              install.mjs（安装 / 升级 / 卸载）、build-persona.mjs、check.mjs、lib/sync.mjs
 ├── .github/workflows/    提交前自检 CI
 └── docs/                 INSTALL · KEYS · DEVELOPMENT

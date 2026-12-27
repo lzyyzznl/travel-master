@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { KEEP, makeTrash, syncAssets, syncSkills, writeInstallRecord } from './lib/sync.mjs'
 
@@ -28,6 +29,10 @@ const DSH_HOME = process.env.DSH_HOME?.trim() || path.join(os.homedir(), '.dsh')
 const ASSETS_DST = path.join(DSH_HOME, 'preset-assets', 'travel-planner')
 const MCP_DST = path.join(DSH_HOME, 'tools', '12306-mcp')
 const MCP_REPO = 'https://github.com/Joooook/12306-mcp.git'
+const BILI_DST = path.join(DSH_HOME, 'tools', 'bilibili-mcp')
+const BILI_PKG = '@xzxzzx/bilibili-mcp@1.14.8'
+const DP_DST = path.join(DSH_HOME, 'tools', 'dianping-mcp')
+const DP_REPO = 'https://github.com/qianwj/dp-mcp.git'
 
 // ── 参数 ────────────────────────────────────────────────────────────
 const HELP = `用法：node scripts/install.mjs [选项]
@@ -37,16 +42,20 @@ const HELP = `用法：node scripts/install.mjs [选项]
      （首次安装会从 .env.example 生成 .env；已有的 .env 不动）
   2. 技能 skills/ → ${path.join(DSH_HOME, 'skills')}
   3. 12306 MCP：从 GitHub 拉上游源码、打补丁、编译 → ${MCP_DST}
-  4. 把本仓库注册成 DSH 的 bundle（dsh plugin add link:<仓库>）
-  5. 跑一遍环境自检，告诉你还缺哪些 Key
+  4. Bilibili MCP：npm 安装 @xzxzzx/bilibili-mcp → ${BILI_DST}（登录态由你本人在终端 setup 扫码，脚本不碰 Cookie）
+  5. 大众点评 MCP：拉上游源码、打解析补丁、npm ci 并编译 → ${DP_DST}（登录态由你本人在终端运行 login.js 扫码）
+  6. 把本仓库注册成 DSH 的 bundle（dsh plugin add link:<仓库>）
+  7. 跑一遍环境自检，告诉你还缺哪些 Key
 
 选项：
   --profile <名字>     DSH profile，默认 desktop（桌面版）；用 dsh web 的填 web
-  --skills-only        只装技能 + 工具脚本，不碰 DSH 配置、不装 12306 MCP
+  --skills-only        只装技能 + 工具脚本，不碰 DSH 配置、不装 12306 / Bilibili MCP
                        （给 DSH 里别的 agent，或 Claude Code / Codex 等其他 agent 用）
   --skills-dir <目录>  技能装到哪，可写多次。默认 ${path.join(DSH_HOME, 'skills')}
                        常用：~/.agents/skills（多种 agent 共用）  ~/.claude/skills（Claude Code）
   --no-12306           跳过 12306 MCP
+  --no-bilibili        跳过 Bilibili MCP
+  --no-dianping        跳过大众点评 MCP
   --no-bundle          不注册 DSH bundle
   --pnpm <路径>        指定 pnpm（找不到 dsh / pnpm 命令时用；DSH 桌面版自带一个：
                        <DSH 安装目录>/resources/runtime/pnpm/bin/pnpm.cjs）
@@ -55,7 +64,7 @@ const HELP = `用法：node scripts/install.mjs [选项]
   -h, --help           显示本帮助`
 
 const argv = process.argv.slice(2)
-const opt = { profile: null, skillsOnly: false, skillsDirs: [], no12306: false, noBundle: false, pnpm: null, dryRun: false, uninstall: false }
+const opt = { profile: null, skillsOnly: false, skillsDirs: [], no12306: false, noBilibili: false, noDianping: false, noBundle: false, pnpm: null, dryRun: false, uninstall: false }
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
   const val = () => {
@@ -70,6 +79,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--skills-only') opt.skillsOnly = true
   else if (a === '--skills-dir') opt.skillsDirs.push(expandHome(val()))
   else if (a === '--no-12306') opt.no12306 = true
+  else if (a === '--no-bilibili') opt.noBilibili = true
+  else if (a === '--no-dianping') opt.noDianping = true
   else if (a === '--no-bundle') opt.noBundle = true
   else if (a === '--pnpm') opt.pnpm = expandHome(val())
   else if (a === '--dry-run') opt.dryRun = true
@@ -78,6 +89,8 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (opt.skillsOnly) {
   opt.no12306 = true
+  opt.noBilibili = true
+  opt.noDianping = true
   opt.noBundle = true
 }
 if (opt.skillsDirs.length === 0) opt.skillsDirs.push(path.join(DSH_HOME, 'skills'))
@@ -229,7 +242,92 @@ function install12306() {
   else warn(`编译后没找到带补丁的 ${entry}，请到该目录手动运行 npm run build 看报错`)
 }
 
-// ── 4. 注册 DSH bundle ──────────────────────────────────────────────
+// ── 4. Bilibili MCP ─────────────────────────────────────────────────
+function installBilibili() {
+  step(4, `Bilibili MCP → ${BILI_DST}`)
+  const entry = path.join(BILI_DST, 'node_modules', '@xzxzzx', 'bilibili-mcp', 'dist', 'cli.js')
+  if (fs.existsSync(entry)) {
+    log('  已安装，跳过（升级请重跑：npm install --prefix "' + BILI_DST + '" ' + BILI_PKG + '）')
+    return
+  }
+  const npm = onPath('npm')
+  if (!npm) {
+    warn('缺 npm，跳过 Bilibili MCP。装好后重跑本脚本；不装也能用，只是 B 站来源不可用')
+    return
+  }
+  if (opt.dryRun) {
+    log(`  将：npm install ${BILI_PKG} → ${BILI_DST}`)
+    return
+  }
+  if (fs.existsSync(BILI_DST)) log(`  旧目录挪到 ${toTrash(BILI_DST, 'tools')}`)
+  fs.mkdirSync(BILI_DST, { recursive: true })
+  log(`  · npm install ${BILI_PKG}（约 10–30 秒）`)
+  const r = exec(npm, ['install', '--no-audit', '--no-fund', '--loglevel=error', BILI_PKG], { cwd: BILI_DST })
+  if (!r.ok) {
+    warn('Bilibili MCP 安装失败。修好后重跑本脚本（或手动：npm install --prefix "' + BILI_DST + '" ' + BILI_PKG + '）；不影响其他功能')
+    return
+  }
+  if (!fs.existsSync(entry)) {
+    warn(`装完没找到 ${entry}，请到 ${BILI_DST} 检查 npm 输出`)
+    return
+  }
+  log('  ✅ 已安装；登录态需要你本人在终端运行：node "' + entry + '" setup 扫码（脚本不碰 Cookie）')
+}
+
+// ── 5. 大众点评 MCP ─────────────────────────────────────────────────
+function installDianping() {
+  step(5, `大众点评 MCP → ${DP_DST}`)
+  const entry = path.join(DP_DST, 'dist', 'index.js')
+  const patch = path.join(ROOT, 'vendor', 'dianping-mcp', 'dianping-patch.patch')
+  const patchHash = crypto.createHash('sha1').update(fs.readFileSync(patch)).digest('hex')
+  if (fs.existsSync(entry) && readFileSyncSafe(path.join(DP_DST, '.patch-sha')).trim() === patchHash) {
+    log('  已安装（补丁版本一致），跳过')
+    return
+  }
+  const git = onPath('git')
+  const npm = onPath('npm')
+  if (!git || !npm) {
+    warn(`缺 ${!git ? 'git' : 'npm'}，跳过大众点评 MCP。装好后重跑本脚本；不装也能用，只是查美食/本地商户评分改用高德 POI`)
+    return
+  }
+  if (opt.dryRun) {
+    log(`  将：git clone ${DP_REPO} → checkout 固定版本 → 打解析补丁 → npm ci → npm run build`)
+    return
+  }
+  if (fs.existsSync(DP_DST)) log(`  旧目录挪到 ${toTrash(DP_DST, 'tools')}`)
+  const commit = fs.readFileSync(path.join(ROOT, 'vendor', 'dianping-mcp', 'UPSTREAM_COMMIT'), 'utf8').trim()
+  fs.mkdirSync(path.dirname(DP_DST), { recursive: true })
+  const steps = [
+    ['拉取上游源码', git, ['clone', '--quiet', DP_REPO, DP_DST]],
+    [`切到固定版本 ${commit.slice(0, 7)}`, git, ['-C', DP_DST, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', commit]],
+    ['打页面解析补丁', git, ['-C', DP_DST, 'apply', '--whitespace=nowarn', patch]],
+    ['安装依赖', npm, ['ci', '--no-audit', '--no-fund', '--loglevel=error'], DP_DST],
+    ['编译', npm, ['run', 'build'], DP_DST],
+  ]
+  for (const [title, cmd, cmdArgs, cwd] of steps) {
+    log(`  · ${title}`)
+    const r = exec(cmd, cmdArgs, { cwd })
+    if (!r.ok) {
+      warn(`${title}失败。${title === '拉取上游源码' ? '国内访问 GitHub 不通时，先给 git 配代理（git config --global http.proxy http://127.0.0.1:端口）再重跑。' : ''}大众点评 MCP 没装好不影响其他功能，修好后重跑本脚本即可`)
+      return
+    }
+  }
+  if (fs.existsSync(entry)) {
+    fs.writeFileSync(path.join(DP_DST, '.patch-sha'), `${patchHash}\n`)
+    log(`  ✅ 已安装；登录需要你本人在终端运行：node "${path.join(DP_DST, 'dist', 'login.js')}" 扫码，然后回到终端按 Ctrl+C（脚本不碰 Cookie）`)
+  }
+  else warn(`编译后没找到 ${entry}，请到该目录手动运行 npm run build 看报错`)
+}
+
+function readFileSyncSafe(p) {
+  try {
+    return fs.readFileSync(p, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+// ── 5. 注册 DSH bundle ──────────────────────────────────────────────
 function profileDir() {
   const name = opt.profile || (fs.existsSync(path.join(DSH_HOME, 'profiles', 'desktop')) ? 'desktop' : fs.existsSync(path.join(DSH_HOME, 'profiles', 'web')) ? 'web' : null)
   if (!name) return { name: opt.profile || 'desktop', dir: null }
@@ -282,7 +380,7 @@ function settleBundles(dir, before) {
 
 function registerBundle() {
   const { name, dir } = profileDir()
-  step(4, `注册 DSH bundle（profile：${name}）`)
+  step(6, `注册 DSH bundle（profile：${name}）`)
   if (!dir || !fs.existsSync(path.join(dir, 'package.json'))) {
     warn(`没找到 DSH profile「${name}」（${path.join(DSH_HOME, 'profiles', name)}）。先打开一次 DSH 让它初始化，再重跑本脚本；用 dsh web 的加 --profile web`)
     return false
@@ -361,6 +459,8 @@ function uninstall() {
     log(`  工具脚本已挪走；保留了 ${path.join(ASSETS_DST, '.env')}（你的 Key），不需要可自行删除`)
   }
   if (!opt.no12306 && fs.existsSync(MCP_DST)) log(`  12306 MCP → ${toTrash(MCP_DST, 'tools')}`)
+  if (!opt.noBilibili && fs.existsSync(BILI_DST)) log(`  Bilibili MCP → ${toTrash(BILI_DST, 'tools')}（你的 B 站登录态在 ~/.bilibili-mcp，不在这里，不会被动）`)
+  if (!opt.noDianping && fs.existsSync(DP_DST)) log(`  大众点评 MCP → ${toTrash(DP_DST, 'tools')}（你的点评登录态在 ~/.dianping-mcp，不在这里，不会被动）`)
   log(`\n完成。挪走的东西都在 ${TRASH}，确认不要了再删。重启 DSH 生效。`)
 }
 
@@ -380,11 +480,15 @@ installAssets()
 installSkills()
 if (opt.no12306) log('\n[3] 12306 MCP：跳过')
 else install12306()
+if (opt.noBilibili) log('\n[4] Bilibili MCP：跳过')
+else installBilibili()
+if (opt.noDianping) log('\n[5] 大众点评 MCP：跳过')
+else installDianping()
 let registered = false
-if (opt.noBundle) log('\n[4] DSH bundle：跳过')
+if (opt.noBundle) log('\n[6] DSH bundle：跳过')
 else registered = registerBundle()
 
-step(5, '环境自检')
+step(7, '环境自检')
 let doctorOk = false
 if (opt.dryRun) log('  （演练模式跳过）')
 else doctorOk = exec(process.execPath, [path.join(ASSETS_DST, 'doctor.mjs')]).ok

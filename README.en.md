@@ -88,7 +88,7 @@ node scripts/install.mjs
 
 > On DSH Web / NEXT (the `web` profile), use `node scripts/install.mjs --profile web` instead: the installer prefers an existing `desktop` profile.
 
-The installer sets up the tool scripts, the skills and the 12306 MCP server, registers the repository as a DSH bundle, and finishes with an environment check. Options, upgrades, uninstalling and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md) (Chinese).
+The installer sets up the tool scripts, the skills, the 12306 MCP server and the Bilibili MCP server (you finish its login yourself by scanning a QR code in a terminal), registers the repository as a DSH bundle, and finishes with an environment check. Options, upgrades, uninstalling and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md) (Chinese).
 
 ## API keys
 
@@ -121,7 +121,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 | Skill | Covers |
 |---|---|
 | `travel-planning` | **Orchestrator**: principles, intake, itinerary skeleton, day planning, self-review; tells the agent which module to load at each step |
-| `travel-research` | **Reputation checks**: Xiaohongshu author/commenter profiles and comments, positive and negative searches (avoid / bad experience / pitfalls), objective deal-breakers vs subjective complaints, ad and promo downweighting, independent-source counting with photo evidence, official/Fliggy/Tuniu/Amap fact cross-checks, evidence ledger and confidence labels |
+| `travel-research` | **Reputation checks**: Xiaohongshu author/commenter profiles and comments, positive and negative searches (avoid / bad experience / pitfalls), objective deal-breakers vs subjective complaints, ad and promo downweighting, independent-source counting with photo evidence, official/Fliggy/Tuniu/Amap fact cross-checks, Bilibili videos/comments as an external experience source (read-only via Bilibili MCP; transcripts via native subtitles or DeepSeek ASR when none exist), evidence ledger and confidence labels |
 | `travel-constraints` | Hard constraints: closing days, reservations, capped entry, timed tickets, last departures, weather windows, altitude |
 | `travel-transport` | Plane vs. train by door-to-door time; every in-city leg |
 | `travel-hotels` | Location, three price tiers, room photos |
@@ -136,6 +136,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 - **No booking or payment**, no submitting ID details, no confirming prices on your behalf.
 - **No made-up data**: times, prices and opening hours come from live queries and cite their source.
 - **Xiaohongshu is read-only**: it only reads public notes and comments through the Xiaohongshu MCP (no posting, likes, comments, follows, page scraping or cookie access). You can also paste note text or a screenshot.
+- **Bilibili is read-only**: it only searches videos, subtitles/transcripts and comments through the Bilibili MCP (no page scraping, no cookie export, no write calls).
 - **Keys live only in `.env`**.
 
 ## Compatibility

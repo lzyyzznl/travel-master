@@ -5,7 +5,7 @@
 //  查四样东西，缺了就告诉你去哪弄：
 //    1. 密钥：.env 里的必需 Key 有没有填、是不是还是占位值、格式像不像
 //    2. 工具：flyai / amap-gui / tuniu CLI、Python + Pillow、Chrome/Edge、Node 版本
-//    3. 12306 MCP 有没有编译好
+//    3. 12306 MCP 有没有编译好、Bilibili MCP 有没有装好/登录、大众点评 MCP 有没有装好/登录
 //    4. 服务/授权：小红书 MCP 是否在线、登录态是否有效；途牛 OAuth 是否已授权
 //
 //  用法：
@@ -81,9 +81,9 @@ const KEYS = [
   {
     names: ['DEEPSEEK_API_KEY'],
     level: 'optional',
-    title: 'DeepSeek Key（小红书视频转文字）',
-    purpose: '小红书视频没有字幕轨时，抽音轨 → 语音识别（xhs-video-text.py）',
-    without: '有字幕的视频照常走 .srt；没字幕的视频拿不到文字稿',
+    title: 'DeepSeek Key（视频无字幕时转文字）',
+    purpose: '小红书 / B 站视频没有字幕轨时，抽音轨 → 语音识别（video-text.py）',
+    without: '有字幕的视频照常读字幕；没字幕的视频拿不到文字稿',
     url: 'https://platform.deepseek.com/api_keys',
     steps: ['登录 DeepSeek 开放平台 → API keys → 创建 API key', '填 DEEPSEEK_API_KEY（按音频时长计费，约 ¥0.78/小时）'],
     format: (v) => /^sk-[A-Za-z0-9]{20,}$/.test(v) || 'DeepSeek Key 一般以 sk- 开头',
@@ -209,7 +209,7 @@ report.tools.push({
   fix: '装 Chrome / Edge；装在别处就在 .env 里写 CHROME_PATH=浏览器可执行文件的完整路径（真实路线、截图和交付检查都靠无头浏览器）',
 })
 
-// ffmpeg：小红书视频「抽音轨 → 转文字」要用；系统 ffmpeg 或 pip 的 imageio-ffmpeg 都行
+// ffmpeg：视频「抽音轨 → 转文字」要用；系统 ffmpeg 或 pip 的 imageio-ffmpeg 都行
 let ffmpeg = onPath('ffmpeg')
 if (!ffmpeg && py) {
   const pre = IS_WIN && py.cmd === 'py' ? ['-3'] : []
@@ -217,7 +217,7 @@ if (!ffmpeg && py) {
   if (r.ok) ffmpeg = r.out.split(/\r?\n/).filter(Boolean).pop()
 }
 report.tools.push({
-  name: 'ffmpeg（小红书视频转文字）',
+  name: 'ffmpeg（视频转文字）',
   level: 'optional',
   status: ffmpeg ? 'ok' : 'missing',
   detail: ffmpeg || 'PATH 里没有 ffmpeg，也没装 imageio-ffmpeg',
@@ -257,6 +257,67 @@ report.tools.push({
   detail: mcpOk ? (mcpPatched ? '已编译（含预售期补丁）' : '已编译，但没有预售期补丁') : `没找到 ${mcp}`,
   fix: `${installer} --no-bundle（从 GitHub 拉取并编译，约 1–3 分钟；需要 git 和 npm），装完完全退出并重开 DSH。没装之前查火车票用 flyai search-train`,
 })
+
+// B 站 MCP（@xzxzzx/bilibili-mcp）：本地状态自检用它的 doctor --json；登录是否有效由会话里的 check_bilibili_credentials 现场查。
+const biliCli = join(DSH_HOME, 'tools', 'bilibili-mcp', 'node_modules', '@xzxzzx', 'bilibili-mcp', 'dist', 'cli.js')
+let bili
+if (!existsSync(biliCli)) {
+  bili = {
+    status: 'missing',
+    detail: `没找到 ${biliCli}`,
+    fix: `${installer} --no-bundle（npm 安装 @xzxzzx/bilibili-mcp，约 10 秒），装完完全退出并重开 DSH。没装之前 B 站来源不可用`,
+  }
+} else {
+  const dr = run(process.execPath, [biliCli, 'doctor', '--json'], 15000)
+  let info = null
+  try {
+    info = JSON.parse(dr.out.slice(dr.out.indexOf('{'), dr.out.lastIndexOf('}') + 1))
+  } catch {}
+  const configured = info?.credentials?.configured === true
+  bili = configured
+    ? {
+        status: 'ok',
+        detail: '已安装，凭据已配置（登录是否有效以会话里的 check_bilibili_credentials 为准）',
+        fix: '',
+      }
+    : {
+        status: 'missing',
+        detail: '已安装，但 B 站凭据未配置（未登录时搜索/字幕/评论不可用）',
+        fix: `在终端运行：node "${biliCli}" setup，由用户本人用 B 站 App 扫码或按提示配置。不要把 Cookie 交给 agent 或写进聊天、配置文件。装好后重连 DSH 并用 check_bilibili_credentials 复查`,
+      }
+}
+report.tools.push({
+  name: 'Bilibili MCP',
+  level: 'recommended',
+  status: bili.status,
+  detail: bili.detail,
+  fix: bili.fix,
+})
+
+// 大众点评 MCP：查是否安装 + 本地登录资料有没有保存（不启动浏览器，避免抢占 profile 锁）。
+const dpEntry = join(DSH_HOME, 'tools', 'dianping-mcp', 'dist', 'index.js')
+let dp
+if (!existsSync(dpEntry)) {
+  dp = {
+    status: 'missing',
+    detail: `没找到 ${dpEntry}`,
+    fix: `${installer} --no-bundle（从 GitHub 拉取并编译，约 1–2 分钟），装完完全退出并重开 DSH；没装之前查美食用高德 POI`,
+  }
+} else {
+  const cookieDb = join(homedir(), '.dianping-mcp', 'browser-profile', 'Default', 'Cookies')
+  let hasCookie = false
+  try {
+    hasCookie = readFileSync(cookieDb).includes('dper')
+  } catch {}
+  dp = hasCookie
+    ? { status: 'ok', detail: '已安装，本地登录资料已保存（登录是否有效以会话里的 check_session 为准）', fix: '' }
+    : {
+        status: 'missing',
+        detail: '已安装，但没发现点评登录凭据（尚未登录或已过期）',
+        fix: `在终端运行：node "${join(DSH_HOME, 'tools', 'dianping-mcp', 'dist', 'login.js')}"，由用户本人扫码并完成验证，完成后按 Ctrl+C；再到会话里用 check_session 复查`,
+      }
+}
+report.tools.push({ name: '大众点评 MCP', level: 'recommended', status: dp.status, detail: dp.detail, fix: dp.fix })
 
 // 小红书 MCP：服务不常驻时，MCP 工具的 failOnStartupError:false 会让它静默消失，
 // 所以 doctor 要主动探一下 /health 和登录态。登录校验由本机服务联网完成，约 5–8 秒。

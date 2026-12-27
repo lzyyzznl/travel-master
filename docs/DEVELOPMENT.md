@@ -62,7 +62,7 @@ node scripts/check.mjs
 | `shot.mjs` / `shot-inview.mjs` | 截图（按元素裁切 / 滚到元素再截并报告是否被盖住） | 截完**自己看一眼** |
 | `click-test.mjs` | 模拟真实点击，验证按钮是否生效 | |
 | `read-session.mjs` | 解码 DSH 会话日志，判断一次运行跑完没有 | `--latest` |
-| `xhs-video-text.py` | 小红书视频 → 文字：优先用 MCP 返回的 `.srt`，无字幕才抽音轨走 DeepSeek ASR（`DEEPSEEK_API_KEY` 可选） | 不抓页面，URL 只从 MCP 返回里取；签名过期就重新 `get_feed_detail` |
+| `video-text.py` | 视频 → 文字：小红书优先用 MCP 返回的 `.srt`、B 站优先用 MCP 原生字幕，无字幕才抽音轨走 DeepSeek ASR（`DEEPSEEK_API_KEY` 可选）；B 站输入 BV 号或视频链接，只用公开接口 | 不抓页面，小红书 URL 只从 MCP 返回里取；B 站不带 Cookie；签名过期就重新取 URL |
 | `fix-roadbook.py` | 收尾修补（全局 `img` 护栏、清理不想要的地图组件） | |
 
 本地插件（`plugins/`）：

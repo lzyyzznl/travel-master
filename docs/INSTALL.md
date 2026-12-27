@@ -36,7 +36,7 @@
 
 - 缺哪些 Key、去哪申请、填到哪（见 [KEYS.md](KEYS.md)）；
 - 缺哪些工具（飞猪 / 高德 / 途牛 CLI、Pillow），**问你要不要它来装**；
-- 12306 MCP 没装：它会给出安装命令（从 GitHub 拉取编译，1–3 分钟），你同意的话它来运行，装完要重开一次 DSH。没装之前，12306 那一行会自动停用，查火车票先用飞猪顶上，DSH 照常启动。
+- 12306 MCP 没装：它会给出安装命令（从 GitHub 拉取编译，1–3 分钟），你同意的话它来运行，装完要重开一次 DSH。没装之前，12306 那一行会自动停用，查火车票先用飞猪顶上，DSH 照常启动。大众点评 MCP 同理：未安装或未登录时对应工具会自动停用/报错，查美食用高德 POI 顶上。
 
 ## 0. 先准备好这些
 
@@ -91,9 +91,12 @@ node scripts/install.mjs --profile web
   C:\Users\you\.dsh\skills：11 个技能，新增 11，更新 0，未变 0
 [3] 12306 MCP → C:\Users\you\.dsh\tools\12306-mcp
   · 拉取上游源码 … · 打预售期补丁 … ✅ 编译完成
-[4] 注册 DSH bundle（profile：desktop）
+[4] Bilibili MCP → C:\Users\you\.dsh\tools\bilibili-mcp
+[5] 大众点评 MCP → C:\Users\you\.dsh\tools\dianping-mcp
+  · npm install @xzxzzx/bilibili-mcp … ✅ 已安装；登录态需要你本人在终端运行 setup 扫码
+[5] 注册 DSH bundle（profile：desktop）
   ✅ 已登记为 DSH bundle
-[5] 环境自检
+[6] 环境自检
   ……（列出还缺的 Key 和申请方法）
 ```
 
@@ -128,6 +131,8 @@ agent 开工前会自己跑一次自检；缺 Key 它会直接告诉你。
 | `~/.dsh/preset-assets/travel-planner/` | 工具脚本（`assets/`）、`.env`、地图瓦片缓存 | 只替换有变化的脚本；`.env` 和缓存永远不动 |
 | `~/.dsh/skills/<技能名>/` | 11 个技能（含 `tuniu-cli`；缺了会尝试从 `tuniu-cli` npm 包补） | 只替换有变化的技能 |
 | `~/.dsh/tools/12306-mcp/` | 12306 MCP：上游源码 + 预售期补丁，已编译 | 已装好就跳过 |
+| `~/.dsh/tools/bilibili-mcp/` | Bilibili MCP（`@xzxzzx/bilibili-mcp`）：npm 安装；登录态由你本人跑 `setup` 配置（安装时可跳过本地 ASR 模型——无字幕视频转写走 DeepSeek ASR），存在 `~/.bilibili-mcp/config.json`，不随卸载挪走 | 已装好就跳过 |
+| `~/.dsh/tools/dianping-mcp/` | 大众点评 MCP（上游 qianwj/dp-mcp + 页面解析补丁）：上游源码 + npm 依赖 + 编译产物；登录态存在 `~/.dianping-mcp/browser-profile`，由你本人运行 `node ~/.dsh/tools/dianping-mcp/dist/login.js` 扫码，不随卸载挪走 | 已装好就跳过 |
 | `~/.dsh/profiles/<profile>/package.json` | 依赖 `dsh-travel-master: link:<仓库路径>`，并登记进 `dsh.profile.bundles` | 已登记就跳过 |
 
 被替换的旧文件不会直接删掉，而是挪到 `~/.dsh/_trash/travel-planner-<时间>/`，确认没问题后可以自己删。
@@ -143,9 +148,11 @@ node scripts/install.mjs --help
 | 选项 | 作用 |
 |---|---|
 | `--profile <名字>` | 装进哪个 DSH profile。默认 `desktop`（桌面版）；用 `dsh web` 的填 `web` |
-| `--skills-only` | 只装技能 + 工具脚本，不改 DSH 配置、不装 12306 MCP |
+| `--skills-only` | 只装技能 + 工具脚本，不改 DSH 配置、不装 12306 / Bilibili / 大众点评 MCP |
 | `--skills-dir <目录>` | 技能装到哪，可写多次。默认 `~/.dsh/skills` |
 | `--no-12306` | 跳过 12306 MCP |
+| `--no-bilibili` | 跳过 Bilibili MCP |
+| `--no-dianping` | 跳过大众点评 MCP |
 | `--no-bundle` | 不注册 DSH bundle |
 | `--pnpm <路径>` | 指定 pnpm。DSH 桌面版自带一个：`<DSH 安装目录>/resources/runtime/pnpm/bin/pnpm.cjs` |
 | `--dry-run` | 只列出要做的事，不改文件 |
@@ -173,7 +180,7 @@ node scripts/install.mjs
 node scripts/install.mjs --uninstall
 ```
 
-从 DSH 注销 bundle，把技能、工具脚本、12306 MCP 挪进 `~/.dsh/_trash/travel-planner-<时间>/`。**你的 `.env` 会保留**，不需要的话自己删。之后可以删掉仓库目录。
+从 DSH 注销 bundle，把技能、工具脚本、12306 MCP、Bilibili MCP、大众点评 MCP 挪进 `~/.dsh/_trash/travel-planner-<时间>/`。**你的 `.env` 会保留**，不需要的话自己删。之后可以删掉仓库目录。
 
 用「添加插件」/ 插件市场装的：在插件管理里移除 `dsh-travel-master` 只会删掉 bundle，自举复制出来的东西还在。想一起清掉，**先**运行（移除之后包目录就没了）：
 

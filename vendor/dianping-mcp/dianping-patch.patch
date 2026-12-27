@@ -1,0 +1,282 @@
+diff --git a/src/browser.ts b/src/browser.ts
+index fbe8b17..207046b 100644
+--- a/src/browser.ts
++++ b/src/browser.ts
+@@ -63,7 +63,7 @@ function pageStatus(url: string, title: string, bodyText: string): SessionStatus
+     };
+   }
+ 
+-  if (url.includes("login.dianping.com") || url.includes("mlogin.dianping.com")) {
++  if (url.includes("login.dianping.com") || url.includes("mlogin.dianping.com") || url.includes("account.dianping.com/pclogin")) {
+     return {
+       state: "login_required",
+       message: "大众点评会话尚未登录或已失效。请运行登录命令后重试。",
+@@ -111,7 +111,7 @@ export class BrowserSession {
+   async navigate(page: Page, url: string): Promise<void> {
+     await page.goto(url, { waitUntil: "domcontentloaded" });
+     await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+-    await page.waitForSelector("#shop-all-list li, .shop-name, h1", { timeout: 5_000 }).catch(() => undefined);
++    await page.waitForSelector("#shop-all-list li, .shop-name, .shopName, h1", { timeout: 5_000 }).catch(() => undefined);
+     const status = await this.statusForPage(page);
+     if (status.state === "login_required") {
+       throw new LoginRequiredError(status.message);
+diff --git a/src/dianping.ts b/src/dianping.ts
+index 5410d44..24ceb06 100644
+--- a/src/dianping.ts
++++ b/src/dianping.ts
+@@ -1,8 +1,8 @@
+ import type { Config } from "./config.js";
+ import { buildSearchUrl, resolveCity } from "./cities.js";
+ import { BrowserSession } from "./browser.js";
+-import { parsePlaceDetails, parseSearchResults, shopIdFromUrl } from "./parser.js";
+-import type { PlaceDetails, SearchResponse, SessionStatus } from "./types.js";
++import { parseMobileReviews, parsePlaceDetails, parseSearchResults, shopIdFromUrl, shopNumericId } from "./parser.js";
++import type { PlaceDetails, Review, SearchResponse, SessionStatus } from "./types.js";
+ 
+ interface CacheEntry<T> {
+   expiresAt: number;
+@@ -110,12 +110,34 @@ export class DianpingClient {
+     const browserPage = await this.browser.newPage();
+     try {
+       await this.browser.navigate(browserPage, sourceUrl);
+-      return this.remember(cacheKey, parsePlaceDetails(await browserPage.content(), sourceUrl, reviewLimit));
++      const html = await browserPage.content();
++      const details = parsePlaceDetails(html, sourceUrl, reviewLimit);
++      if (reviewLimit > 0 && details.reviews.length === 0) {
++        const numericId = shopNumericId(html);
++        if (numericId) {
++          details.reviews = await this.mobileReviews(numericId, reviewLimit);
++        }
++      }
++      return this.remember(cacheKey, details);
+     } finally {
+       await browserPage.close().catch(() => undefined);
+     }
+   }
+ 
++  private async mobileReviews(numericId: string, limit: number): Promise<Review[]> {
++    await this.throttle();
++    const reviewPage = await this.browser.newPage();
++    try {
++      // The desktop review feed needs a signed H5 request that gets 403; the public mobile page still renders the first page.
++      await reviewPage.goto(`https://m.dianping.com/shop/${numericId}/review_all`, { waitUntil: "domcontentloaded" });
++      await reviewPage.waitForSelector(".review-item, .no-result, .comments-list", { timeout: 8_000 }).catch(() => undefined);
++      await reviewPage.waitForTimeout(1_000);
++      return parseMobileReviews(await reviewPage.content(), limit);
++    } finally {
++      await reviewPage.close().catch(() => undefined);
++    }
++  }
++
+   status(): Promise<SessionStatus> {
+     return this.browser.checkStatus();
+   }
+diff --git a/src/index.ts b/src/index.ts
+index 4081083..71231ea 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -23,3 +23,8 @@ process.once("SIGINT", () => void shutdown().finally(() => process.exit(0)));
+ process.once("SIGTERM", () => void shutdown().finally(() => process.exit(0)));
+ 
+ await server.connect(transport);
++
++// The MCP client closes stdin when it goes away; without this the browser child can outlive it and hold the profile lock.
++process.stdin.on("end", () => {
++  void shutdown().finally(() => process.exit(0));
++});
+diff --git a/src/parser.ts b/src/parser.ts
+index 75adc9a..8d2ca0a 100644
+--- a/src/parser.ts
++++ b/src/parser.ts
+@@ -128,6 +128,14 @@ function resultsFromJsonLd($: CheerioAPI): SearchResult[] {
+   return results;
+ }
+ 
++function ratingFromStarClasses(classes: string): string | undefined {
++  const match = classes.match(/star_(\d{2})/);
++  if (!match) {
++    return undefined;
++  }
++  return (Number.parseInt(match[1], 10) / 10).toFixed(1);
++}
++
+ export function parseSearchResults(html: string, limit: number): SearchResult[] {
+   const $ = load(html);
+   const results: SearchResult[] = [];
+@@ -148,6 +156,7 @@ export function parseSearchResults(html: string, limit: number): SearchResult[]
+     const tagLinks = (tagContainer.length > 0 ? tagContainer : item.find(".tag-addr a"))
+       .toArray().map((node) => clean($(node).text())).filter(Boolean);
+     const scoreValues = item.find(".comment-list span").toArray().map((node) => $(node).text());
++    const starClasses = item.find(".comment .star_icon span, .comment [class*='star_']").toArray().map((node) => $(node).attr("class") ?? "").join(" ");
+     const image = item.find(".pic img, img").first();
+     results.push({
+       id: shopIdFromUrl(url),
+@@ -157,7 +166,7 @@ export function parseSearchResults(html: string, limit: number): SearchResult[]
+       category: tagLinks[0],
+       region: tagLinks[1],
+       address: clean(item.find(".tag-addr .addr, .addr").first().text()),
+-      rating: clean(item.find(".comment .sml-rank-stars, [class*='rank-stars']").first().attr("title")),
++      rating: clean(item.find(".comment .sml-rank-stars, [class*='rank-stars']").first().attr("title")) || ratingFromStarClasses(starClasses),
+       reviewCount: clean(item.find(".review-num, [class*='review-num']").first().text()),
+       averagePrice: clean(item.find(".mean-price, [class*='mean-price']").first().text()),
+       scores: parseScores(scoreValues),
+@@ -203,6 +212,35 @@ function parseReviews($: CheerioAPI, limit: number): Review[] {
+   return reviews;
+ }
+ 
++export function shopNumericId(html: string): string | undefined {
++  const match = html.match(/data-launch-shop-id="(\d+)"/) || html.match(/"shopId":"(\d+)"/);
++  return match?.[1];
++}
++
++export function parseMobileReviews(html: string, limit: number): Review[] {
++  const $ = load(html);
++  const reviews: Review[] = [];
++  $(".review-item").each((_, element) => {
++    if (reviews.length >= limit) {
++      return false;
++    }
++    const item = $(element);
++    const content = clean(item.find(".seed-feed-content-txt").first().text());
++    if (!content) {
++      return;
++    }
++    const starClass = item.find(".seed-star").first().attr("class") ?? "";
++    const starMatch = starClass.match(/seed-star_(\d{2})/);
++    reviews.push({
++      author: clean(item.find(".seed-user-name").first().text()),
++      rating: starMatch ? (Number.parseInt(starMatch[1], 10) / 10).toFixed(1) : undefined,
++      publishedAt: clean(item.find(".seed-add-time").first().text()),
++      content,
++    });
++  });
++  return reviews;
++}
++
+ export function parsePlaceDetails(html: string, sourceUrl: string, reviewLimit: number): PlaceDetails {
+   const $ = load(html);
+   const schema = findBusinessSchema($);
+@@ -211,29 +249,46 @@ export function parsePlaceDetails(html: string, sourceUrl: string, reviewLimit:
+     : undefined;
+   const schemaImage = Array.isArray(schema?.image) ? schema.image[0] : schema?.image;
+   const scoreValues = $(".comment_score .item, .brief-info .item").toArray().map((node) => $(node).text());
+-  const name = clean(typeof schema?.name === "string" ? schema.name : undefined)
++  const scoreText = clean($(".scoreText").first().text());
++  const newScores = scoreText ? scoreText.split(/\s+/).filter(Boolean) : [];
++  const scores = parseScores(scoreValues.length > 0 ? scoreValues : newScores);
++  const name = clean($(".shopName").first().text())
++    || clean(typeof schema?.name === "string" ? schema.name : undefined)
+     || clean($("h1.shop-name, h1").first().text());
+ 
+   if (!name) {
+     throw new Error("页面中未找到店铺信息，点评页面结构可能已经变化");
+   }
+ 
++  const ogImage = $('meta[property="og:image"]').attr("content");
+   return {
+     id: shopIdFromUrl(sourceUrl),
+     name,
+     url: sourceUrl,
+-    imageUrl: absoluteUrl(typeof schemaImage === "string" ? schemaImage : $(".photos-container img, .shop-img img").first().attr("src")),
+-    category: clean($(".breadcrumb a").last().text()),
+-    address: schemaAddress(schema?.address) || clean($(".expand-info.address .item, .shop-addr, [itemprop='street-address']").first().text()),
++    imageUrl: absoluteUrl(typeof schemaImage === "string" ? schemaImage : ogImage)
++      || absoluteUrl($(".rightPanel img, .photos-container img, .shop-img img").first().attr("src")),
++    category: clean($(".category").first().text()) || clean($(".breadcrumb a").last().text()),
++    address: schemaAddress(schema?.address)
++      || clean($(".addressText").first().text())
++      || clean($(".expand-info.address .item, .shop-addr, [itemprop='street-address']").first().text()),
+     phone: clean(typeof schema?.telephone === "string" ? schema.telephone : undefined)
++      || clean($(".desc-phone").first().text())
+       || clean($(".expand-info.tel .item, .shopinfor .tel, [itemprop='telephone']").first().text()),
+-    openingHours: clean($(".business-info .info-name:contains('营业时间')").parent().text())
++    openingHours: clean($(".biz-time").first().text())
++      || clean($(".business-info .info-name:contains('营业时间')").parent().text())
+       || clean($("[itemprop='openingHours']").first().text()),
+-    rating: aggregate?.ratingValue ? String(aggregate.ratingValue) : clean($("[class*='rank-stars']").first().attr("title")),
+-    reviewCount: aggregate?.reviewCount ? String(aggregate.reviewCount) : clean($("#reviewCount, .review-count").first().text()),
+-    averagePrice: clean($("#avgPriceTitle, .average").first().text()),
+-    scores: parseScores(scoreValues),
++    rating: aggregate?.ratingValue
++      ? String(aggregate.ratingValue)
++      : clean($(".star-score").first().text()) || clean($("[class*='rank-stars']").first().attr("title")),
++    reviewCount: (aggregate?.reviewCount ? String(aggregate.reviewCount) : undefined)
++      || clean($(".reviews").first().text())
++      || clean($("#reviewCount, .review-count").first().text()),
++    averagePrice: clean($(".price").first().text())
++      || clean($("#avgPriceTitle, .average").first().text()),
++    scores,
+     reviews: parseReviews($, reviewLimit),
+     fetchedAt: new Date().toISOString(),
+   };
+ }
++
++// PATCHED (dsh-travel-master dianping-review-fallback)
+diff --git a/test/parser.test.ts b/test/parser.test.ts
+index 9e70a0d..d7d6c08 100644
+--- a/test/parser.test.ts
++++ b/test/parser.test.ts
+@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
+ import test from "node:test";
+ import { buildSearchUrl, resolveCity } from "../src/cities.js";
+ import { normalizeShopUrl } from "../src/dianping.js";
+-import { parsePlaceDetails, parseSearchResults, shopIdFromUrl } from "../src/parser.js";
++import { parseMobileReviews, parsePlaceDetails, parseSearchResults, shopIdFromUrl, shopNumericId } from "../src/parser.js";
+ 
+ test("resolves common city names and builds encoded search URLs", () => {
+   assert.deepEqual(resolveCity("上海市"), { id: 1, name: "上海" });
+@@ -54,3 +54,54 @@ test("restricts details to Dianping shop URLs", () => {
+   assert.equal(shopIdFromUrl("https://www.dianping.com/shop/G123"), "G123");
+   assert.throws(() => normalizeShopUrl("https://example.com/shop/G123"), /只允许访问/);
+ });
++
++test("parses star-class ratings on the current search cards", () => {
++  const html = `<div id="shop-all-list"><ul><li>
++    <div class="tit"><a href="/shop/G9"><h4>新结构火锅</h4></a></div>
++    <div class="comment"><div class="nebula_star"><div class="star_icon"><span class="star star_45 star_sml"></span></div></div>
++    <a class="review-num"><b>321</b>条评价</a><a class="mean-price"><b>￥120</b></a></div>
++    <div class="tag-addr"><a><span>火锅</span></a><a><span>静安寺</span></a></div>
++  </li></ul></div>`;
++  const [first] = parseSearchResults(html, 10);
++  assert.equal(first.rating, "4.5");
++  assert.equal(first.reviewCount, "321条评价");
++  assert.equal(first.averagePrice, "￥120");
++});
++
++test("parses current Nuxt-style shop details", () => {
++  const html = `
++    <meta property="og:image" content="https://img.example/shop.jpg">
++    <span class="shopName">新结构餐厅</span>
++    <div class="star-container star-40"><div class="star-score score-40">4.4</div></div>
++    <span class="reviews">49139条</span><span class="price">¥98/人</span>
++    <span class="region">南京东路商圈</span><span class="category">重庆火锅</span>
++    <span class="scoreText">口味:4.4 环境:4.4 服务:4.4 </span>
++    <span class="biz-time">11:00-次日00:30</span>
++    <span class="addressText"> 福州路555-1号</span>`;
++  const result = parsePlaceDetails(html, "https://www.dianping.com/shop/G10", 5);
++  assert.equal(result.name, "新结构餐厅");
++  assert.equal(result.rating, "4.4");
++  assert.equal(result.reviewCount, "49139条");
++  assert.equal(result.averagePrice, "¥98/人");
++  assert.equal(result.category, "重庆火锅");
++  assert.equal(result.address, "福州路555-1号");
++  assert.equal(result.openingHours, "11:00-次日00:30");
++  assert.deepEqual(result.scores, { 口味: "4.4", 环境: "4.4", 服务: "4.4" });
++  assert.deepEqual(result.reviews, []);
++});
++
++test("extracts numeric shop id and parses the mobile review_all page", () => {
++  const shopHtml = `<div id="pc-shop-head" data-launch-shop-id="1617882856" data-launch-shop-uuid="H1fxkVuoaQtPf0yO"></div>`;
++  assert.equal(shopNumericId(shopHtml), "1617882856");
++  const html = `<div class="review-item">
++    <a class="seed-user-name">小明</a><div class="seed-add-time">2025年11月14日</div>
++    <div class="seed-star_wrap"><span class="seed-star seed-star_45"></span></div>
++    <div class="seed-feed-content-txt">味道很好，服务也贴心</div></div>
++    <div class="review-item"><span class="seed-user-name">小红</span><div class="seed-add-time">4月30日</div>
++    <div class="seed-star_wrap"><span class="seed-star seed-star_40"></span></div><div class="seed-feed-content-txt">还会再来</div></div>`;
++  assert.deepEqual(parseMobileReviews(html, 5), [
++    { author: "小明", rating: "4.5", publishedAt: "2025年11月14日", content: "味道很好，服务也贴心" },
++    { author: "小红", rating: "4.0", publishedAt: "4月30日", content: "还会再来" },
++  ]);
++  assert.equal(parseMobileReviews(html, 1).length, 1);
++});

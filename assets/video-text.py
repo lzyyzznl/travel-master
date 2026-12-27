@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # ──────────────────────────────────────────────────────────────────────
-#  小红书视频 → 文字（字幕优先，音频转写兜底）
+#  视频 → 文字（字幕优先，音频转写兜底）
 #
-#  输入是 mcp__xiaohongshu-mcp__get_feed_detail 返回的 URL：
-#    · 字幕：video.subtitles["zh-CN"][i].url（或 "source"）—— 免费、秒回，优先用
-#    · 视频：video.media.stream.EF4[i].masterUrl —— 没字幕轨时，抽音轨走 DeepSeek ASR
+#  三种输入：
+#    · 小红书字幕：mcp__xiaohongshu-mcp__get_feed_detail 返回的 video.subtitles["zh-CN"][i].url（.srt，免费、秒回，优先用）
+#    · 小红书视频：video.media.stream.EF4[i].masterUrl —— 没字幕轨时抽音轨走 DeepSeek ASR
+#    · B 站视频：BV 号或视频链接（https://www.bilibili.com/video/BV…?p=N）—— 只取公开的 DASH 音频流，
+#      没有 Cookie、不抓页面；字幕请先用 mcp__bilibili-mcp__get_video_transcript，只有拿不到字幕才走这里的 ASR
 #
 #  用法：
-#    python3 xhs-video-text.py "<srt 或 mp4 的签名 URL>" [-o out.md]
-#         -o out.md          写到指定文件（默认写到 ./_tmp/xhs-asr/<名字>.md）
+#    python3 video-text.py "<srt / mp4 的签名 URL，或 BV 号 / B 站视频链接>" [-o out.md]
+#         -o out.md          写到指定文件（默认写到 ./_tmp/video-asr/<名字>.md）
 #         --json             只打印结构化结果（给程序读）
 #         --chunk 110        音频分段秒数（DeepSeek 上限 120 秒，默认 110）
 #
@@ -40,7 +42,9 @@ import requests
 HERE = Path(__file__).resolve().parent
 ASR_URL = 'https://api.deepseek.com/v1/tools/asr'
 SRT_RE = re.compile(r'\.srt(?:$|\?)', re.I)
+BV_RE = re.compile(r'BV[0-9A-Za-z]{10}')
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'}
+BILI_HEADERS = {**UA, 'Referer': 'https://www.bilibili.com/'}
 
 
 def env_or_file(name):
@@ -70,9 +74,9 @@ def find_ffmpeg():
         return None
 
 
-def download(url, dest, what):
+def download(url, dest, what, headers=None):
     print(f'↓ 下载{what}…', file=sys.stderr)
-    r = requests.get(url, headers=UA, stream=True, timeout=60)
+    r = requests.get(url, headers=headers or UA, stream=True, timeout=60)
     r.raise_for_status()
     with open(dest, 'wb') as f:
         for chunk in r.iter_content(1 << 20):
@@ -142,6 +146,44 @@ def from_srt(raw):
         'text': full,
         'lines': lines,
     }
+
+
+# ── B 站解析 ─────────────────────────────────────────────────────────
+def bili_get(url):
+    r = requests.get(url, headers=BILI_HEADERS, timeout=20)
+    r.raise_for_status()
+    body = r.json()
+    if body.get('code') != 0:
+        raise SystemExit(f'B 站接口返回 {body.get("code")}：{body.get("message") or body.get("msg") or "未知错误"}')
+    return body.get('data') or {}
+
+
+def resolve_bilibili(source):
+    """BV 号 / B 站链接（可带 ?p=N，支持 b23.tv 短链）→ (bvid, page, title, 音频流 URL)。只看公开接口，不带 Cookie。"""
+    text = source.strip()
+    if text.startswith('http') and 'b23.tv' in urlparse(text).netloc:
+        text = requests.get(text, headers=UA, timeout=20).url
+    m = BV_RE.search(text)
+    if not m:
+        raise SystemExit('找不到 BV 号：请传 BV 号或 https://www.bilibili.com/video/BV… 链接')
+    bvid = m.group(0)
+    pm = re.search(r'[?&]p=(\d+)', text)
+    page = max(1, int(pm.group(1))) if pm else 1
+    view = bili_get(f'https://api.bilibili.com/x/web-interface/view?bvid={bvid}')
+    pages = view.get('pages') or []
+    if pages:
+        idx = min(page, len(pages)) - 1
+        cid = pages[idx]['cid']
+        page = idx + 1
+    else:
+        cid = view['cid']
+    play = bili_get(f'https://api.bilibili.com/x/player/playurl?bvid={bvid}&cid={cid}&fnval=16&fourk=0')
+    audio = (play.get('dash') or {}).get('audio') or []
+    if not audio:
+        raise SystemExit('这个视频没有可下载的音频流（可能是充电专属、付费或地区限制）')
+    best = max(audio, key=lambda a: a.get('bandwidth') or 0)
+    url = best.get('baseUrl') or best.get('base_url')
+    return bvid, page, view.get('title', ''), url
 
 
 # ── 音频路径 ─────────────────────────────────────────────────────────
@@ -229,13 +271,13 @@ def from_mp4(mp4, workdir, key, chunk_sec):
     }
 
 
-def render(result, source_name):
-    title = '# 小红书视频文字稿\n'
+def render(result, source_name, origin):
+    title = '# 视频文字稿\n'
     if result['kind'] == 'subtitle':
-        src = '小红书字幕（srt，自带时间轴）'
+        src = '字幕（srt，自带时间轴）'
     else:
         src = 'DeepSeek ASR 音频转写（时间戳按分段估算）'
-    head = (f'- 来源：{src}\n'
+    head = (f'- 来源：{origin} · {src}\n'
             f'- 文件：{source_name}\n'
             f'- 时长：{fmt_t(result["duration"])} · {len(result["segments"])} 段\n')
     body = ('\n## 全文\n\n' + result['text'] + '\n\n'
@@ -244,37 +286,53 @@ def render(result, source_name):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='小红书视频 → 文字（字幕优先，音频转写兜底）')
-    ap.add_argument('url', help='get_feed_detail 返回的字幕(.srt)或视频(.mp4)签名 URL（.NET 转义的 & 要还原成 &）')
-    ap.add_argument('-o', '--out', help='输出 Markdown 文件路径（默认 ./_tmp/xhs-asr/<名字>.md）')
+    ap = argparse.ArgumentParser(description='视频 → 文字（字幕优先，DeepSeek ASR 兜底；支持小红书 URL 与 B 站 BV/链接）')
+    ap.add_argument('source', help='小红书字幕(.srt)/视频(.mp4) 签名 URL，或 B 站 BV 号 / 视频链接（可带 ?p=N）')
+    ap.add_argument('-o', '--out', help='输出 Markdown 文件路径（默认 ./_tmp/video-asr/<名字>.md）')
     ap.add_argument('--json', action='store_true', help='只打印 JSON 结果')
     ap.add_argument('--chunk', type=int, default=110, help='音频分段秒数（DeepSeek 上限 120，默认 110）')
     args = ap.parse_args()
 
-    url = args.url.strip()
-    if not url.startswith('http'):
-        raise SystemExit('参数应是 http(s) 的签名 URL（来自 get_feed_detail 的 subtitles / masterUrl）')
-    base = os.path.basename(urlparse(url).path) or hashlib.sha1(url.encode()).hexdigest()[:12]
-    workdir = Path('_tmp') / 'xhs-asr'
+    source = args.source.strip()
+    workdir = Path('_tmp') / 'video-asr'
     workdir.mkdir(parents=True, exist_ok=True)
+    chunk = max(10, min(args.chunk, 118))
 
-    if SRT_RE.search(url) or '.srt' in base:
-        dest = workdir / base
+    is_http = source.startswith('http')
+    is_bili = 'bilibili.com' in source or 'b23.tv' in source or (not is_http and bool(BV_RE.search(source)))
+
+    if is_bili:
+        bvid, page, title, audio_url = resolve_bilibili(source)
+        dest = workdir / f'{bvid}-p{page}.m4s'
         if not dest.exists():
-            download(url, dest, '字幕')
-        result = from_srt(dest.read_text(encoding='utf-8', errors='replace'))
-    else:
-        dest = workdir / base
-        if not dest.exists():
-            download(url, dest, '视频')
+            download(audio_url, dest, '音频', BILI_HEADERS)
+        origin = f'B 站视频 {bvid} P{page}《{title}》'
         key = env_or_file('DEEPSEEK_API_KEY')
         if not key:
             raise SystemExit('缺 DEEPSEEK_API_KEY：填进 ~/.dsh/preset-assets/travel-planner/.env（申请：https://platform.deepseek.com/api_keys）')
-        result = from_mp4(dest, workdir, key, max(10, min(args.chunk, 118)))
+        result = from_mp4(dest, workdir, key, chunk)
+    else:
+        if not is_http:
+            raise SystemExit('参数应是 http(s) URL（小红书 MCP 返回的 subtitles / masterUrl），或 B 站 BV 号 / 视频链接')
+        base = os.path.basename(urlparse(source).path) or hashlib.sha1(source.encode()).hexdigest()[:12]
+        dest = workdir / base
+        if SRT_RE.search(source) or '.srt' in base:
+            if not dest.exists():
+                download(source, dest, '字幕')
+            result = from_srt(dest.read_text(encoding='utf-8', errors='replace'))
+            origin = '小红书笔记'
+        else:
+            if not dest.exists():
+                download(source, dest, '视频')
+            key = env_or_file('DEEPSEEK_API_KEY')
+            if not key:
+                raise SystemExit('缺 DEEPSEEK_API_KEY：填进 ~/.dsh/preset-assets/travel-planner/.env（申请：https://platform.deepseek.com/api_keys）')
+            result = from_mp4(dest, workdir, key, chunk)
+            origin = '小红书视频'
 
     out = Path(args.out) if args.out else workdir / (dest.stem + '.md')
     out.parent.mkdir(parents=True, exist_ok=True)
-    md = render(result, dest.name)
+    md = render(result, dest.name, origin)
     out.write_text(md, encoding='utf-8')
     if args.json:
         print(json.dumps({'out': str(out), **result}, ensure_ascii=False))

@@ -68,9 +68,9 @@ tuniu auth login --daemon
 
 需要 API Key 兜底时去 <https://open.tuniu.com> 申请。途牛有配额：每分钟 5 次、每天 50 次，agent 会自己控制节奏。
 
-## 5. DeepSeek `DEEPSEEK_API_KEY`（可选，小红书视频转文字）
+## 5. DeepSeek `DEEPSEEK_API_KEY`（可选，视频无字幕时转文字）
 
-**管什么**：小红书视频笔记**没有字幕轨**时，把视频抽音轨后交给 DeepSeek 语音识别（ASR）转成文字（`assets/xhs-video-text.py`）。有字幕轨的视频走免费的 `.srt`，不需要这个 Key。
+**管什么**：小红书 / B 站视频**没有字幕轨**时，把视频或音频抽音轨后交给 DeepSeek 语音识别（ASR）转成文字（`assets/video-text.py`）。有字幕的视频直接用 MCP 返回的字幕，不需要这个 Key。
 
 1. 打开 <https://platform.deepseek.com/api_keys>，创建 API Key。
 2. 填 `DEEPSEEK_API_KEY`。
