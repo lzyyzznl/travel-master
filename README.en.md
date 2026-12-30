@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-Agent%20Preset-a33a2c?style=flat-square" alt="DeepSeek Harness Agent Preset"></a>
-  <a href="./package.json"><img src="https://img.shields.io/badge/DSH-%5E0.3.0--rc.3-5B4CF0?style=flat-square" alt="DSH ^0.3.0-rc.3"></a>
+  <a href="./package.json"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.3%20%7C%200.4.0--alpha.1-5B4CF0?style=flat-square" alt="DSH ^0.3.0-rc.3 || ^0.4.0-alpha.1"></a>
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2022-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js ≥ 22">
   <a href="https://github.com/lzyyzznl/travel-master/actions/workflows/check.yml"><img src="https://github.com/lzyyzznl/travel-master/actions/workflows/check.yml/badge.svg" alt="check"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-0B7285?style=flat-square" alt="MIT"></a>
@@ -143,7 +143,7 @@ node scripts/install.mjs --skills-only --skills-dir ~/.claude/skills  # Claude C
 
 | | Status |
 |---|---|
-| DeepSeek Harness | `0.3.0-rc.3` (web profile), tested; requires `^0.3.0-rc.3` |
+| DeepSeek Harness | `0.3.0-rc.3` (web profile), tested; `0.4.0-alpha.1` mounts the preset in testing; requires `^0.3.0-rc.3 \|\| ^0.4.0-alpha.1` |
 | OS | This fork is tested on Linux (DSH NEXT Web); Windows / macOS inherit upstream cross-platform handling and were not fully retested |
 | Runtime | Node.js ≥ 22, Python ≥ 3.9 + Pillow, Chrome or Edge |
 | Destinations | Mainland China first; all times in Beijing time |

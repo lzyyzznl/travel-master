@@ -1,6 +1,6 @@
 {
   "name": "dsh-travel-master",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "旅行专家：DeepSeek Harness (DSH) 的旅行规划 agent——实时查高铁/机票/酒店与真实路线，接入 12306、中国气象局天气、小红书/B 站与大众点评 MCP，交付单文件 HTML 路书",
   "type": "module",
   "license": "MIT",
@@ -31,7 +31,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.3 || ^0.4.0-alpha.1"
   },
   "exports": {
     "./travel-env": "./plugins/travel-env.mjs",

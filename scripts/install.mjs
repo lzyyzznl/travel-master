@@ -334,11 +334,9 @@ function profileDir() {
   return { name, dir: path.join(DSH_HOME, 'profiles', name) }
 }
 
-/** 找一个能管 profile 插件的工具：dsh plugin（会自动登记 bundle）> pnpm。 */
-function packageManager(profile) {
-  const dsh = onPath('dsh')
+/** 只用 pnpm 管 profile 依赖（不动 dsh.profile.bundles，由 settleBundles 负责登记）。 */
+function pnpmManager(dir) {
   const pnpmOnPath = onPath('pnpm')
-  if (dsh && pnpmOnPath) return { label: 'dsh plugin', run: (args) => exec(dsh, ['plugin', '--profile', profile, ...args]) }
   const pnpmJs = [
     opt.pnpm,
     process.env.DSH_DESKTOP_DIR && path.join(process.env.DSH_DESKTOP_DIR, 'resources', 'runtime', 'pnpm', 'bin', 'pnpm.cjs'),
@@ -346,7 +344,6 @@ function packageManager(profile) {
     IS_WIN && path.join(process.env.ProgramFiles || 'C:/Program Files', 'DeepSeek Harness', 'resources', 'runtime', 'pnpm', 'bin', 'pnpm.cjs'),
     process.platform === 'darwin' && '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/pnpm/bin/pnpm.cjs',
   ].filter(Boolean)
-  const dir = profileDir().dir
   if (opt.pnpm) {
     if (!fs.existsSync(opt.pnpm)) die(`--pnpm 指定的文件不存在：${opt.pnpm}`)
     return /\.c?js$/.test(opt.pnpm)
@@ -359,6 +356,15 @@ function packageManager(profile) {
   const npx = onPath('npx')
   if (npx) return { label: 'npx pnpm@11', run: (args) => exec(npx, ['--yes', 'pnpm@11', ...args], { cwd: dir }) }
   return null
+}
+
+/** 找一个能管 profile 插件的工具：dsh plugin（会自动登记 bundle）> pnpm。 */
+function packageManager(profile, dir) {
+  const dsh = onPath('dsh')
+  // PATH 里的 dsh 未必是正在用的那一个（可能是旧版全局安装），版本不符会被它拒绝；
+  // 所以 dsh plugin 只是首选，失败时 registerBundle 会退回 pnpmManager。
+  if (dsh && onPath('pnpm')) return { label: 'dsh plugin', run: (args) => exec(dsh, ['plugin', '--profile', profile, ...args]) }
+  return pnpmManager(dir)
 }
 
 /**
@@ -400,22 +406,33 @@ function registerBundle() {
     log(`  将执行：plugin add ${spec}`)
     return true
   }
-  const pm = packageManager(name)
+  let pm = packageManager(name, dir)
   if (!pm) {
     warn('找不到 dsh / pnpm / npx。用 --pnpm 指定 DSH 桌面版自带的 pnpm（<DSH 安装目录>/resources/runtime/pnpm/bin/pnpm.cjs）后重跑')
     return false
   }
   log(`  使用 ${pm.label}（建议先完全退出 DSH，避免 Windows 上文件被占用）`)
+  // dsh plugin 会拿 PATH 里那个 dsh 的版本去比对 engines.dsh，旧版全局安装会直接拒绝；
+  // 退回 pnpm 只装依赖，bundles 登记仍由 settleBundles 完成。
+  const runPm = (args) => {
+    const r = pm.run(args)
+    if (r.ok || pm.label !== 'dsh plugin') return r
+    const alt = pnpmManager(dir)
+    if (!alt) return r
+    log(`  dsh plugin 失败（PATH 里的 dsh 可能和运行中的 DSH 版本不同），改用 ${alt.label} 直接装依赖`)
+    pm = alt
+    return alt.run(args)
+  }
   if (legacy.length) {
     log(`  · 移除旧版 ${legacy.join(', ')}（同一个 agent，换了包名）`)
-    if (!pm.run(['remove', ...legacy]).ok) {
+    if (!runPm(['remove', ...legacy]).ok) {
       settleBundles(dir, beforeBundles)
       warn('移除旧版失败；两个版本同时启用会冲突，请在 DSH 插件管理里手动移除旧版后重跑')
       return false
     }
   }
   log(`  · 添加 ${spec}`)
-  const added = pm.run(['add', spec]).ok
+  const added = runPm(['add', spec]).ok
   settleBundles(dir, beforeBundles)
   if (!added) {
     warn('pnpm add 失败（看上面的报错）。可以在 DSH 的终端里手动运行：dsh plugin --profile ' + name + ' add ' + spec)
